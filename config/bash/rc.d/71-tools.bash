@@ -59,21 +59,27 @@ if command_exists op; then
     _op_bin="$(command -v op)"
     if [[ ! -f "$_op_cache" ]] || [[ "$_op_bin" -nt "$_op_cache" ]]; then
         mkdir -p "$(dirname "$_op_cache")"
-        op completion bash > "$_op_cache"
+        op completion bash > "$_op_cache" 2>/dev/null || : > "$_op_cache"
     fi
-    # shellcheck source=/dev/null
-    source "$_op_cache"
+    if [[ -s "$_op_cache" ]]; then
+        # shellcheck source=/dev/null
+        source "$_op_cache"
+    fi
     unset _op_cache _op_bin
     export OP_BIOMETRIC_UNLOCK_ENABLED=1
 
-    # Set SSH_AUTH_SOCK for 1Password SSH agent (macOS only)
-    if is_macos; then
-        _op_sock="$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
-        if [[ -S "$_op_sock" ]]; then
-            export SSH_AUTH_SOCK="$_op_sock"
-        fi
-        unset _op_sock
+    # Shell plugin aliases written by `op plugin init` (e.g. gh via op)
+    if [[ -f "${XDG_CONFIG_HOME:-$HOME/.config}/op/plugins.sh" ]]; then
+        # shellcheck source=/dev/null
+        source "${XDG_CONFIG_HOME:-$HOME/.config}/op/plugins.sh"
     fi
+
+    # Set SSH_AUTH_SOCK for 1Password SSH agent (macOS only)
+    _op_sock="$(op_ssh_agent_sock)"
+    if [[ -S "$_op_sock" ]]; then
+        export SSH_AUTH_SOCK="$_op_sock"
+    fi
+    unset _op_sock
 fi
 
 ## uv and uvx completions - lazy load

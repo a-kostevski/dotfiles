@@ -1,0 +1,18 @@
+# SSH client configuration (linked from dotfiles: config/ssh/config).
+#
+# Machine-local host definitions live in ~/.ssh/config.local (untracked;
+# see config.local.example). ~/.ssh/1Password/config and the *.pub files
+# next to it are generated and owned by 1Password — never edit them.
+#
+# Include order matters: the 1Password Match blocks must come first so
+# their per-host IdentitiesOnly/IdentityFile pairs win over anything in
+# config.local, and hosts in either file see the Host * fallback below.
+
+Include ~/.ssh/1Password/config
+Include ~/.ssh/config.local
+
+# Route everything through the 1Password SSH agent. The per-host
+# IdentitiesOnly entries above stop the agent's key-flood from tripping
+# servers with a low MaxAuthTries.
+Host *
+  IdentityAgent "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"

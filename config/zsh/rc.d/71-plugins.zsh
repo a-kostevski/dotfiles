@@ -51,18 +51,23 @@ if command_exists op; then
   local op_bin="$(command -v op)"
   if [[ ! -f "$op_cache" ]] || [[ "$op_bin" -nt "$op_cache" ]]; then
     mkdir -p "${op_cache:h}"
-    op completion zsh > "$op_cache"
+    op completion zsh > "$op_cache" 2>/dev/null || : > "$op_cache"
   fi
-  source "$op_cache"
-  compdef _op op
+  if [[ -s "$op_cache" ]]; then
+    source "$op_cache"
+    compdef _op op
+  fi
   export OP_BIOMETRIC_UNLOCK_ENABLED=1
 
+  # Shell plugin aliases written by `op plugin init` (e.g. gh via op)
+  if [[ -f "$XDG_CONFIG_HOME/op/plugins.sh" ]]; then
+    source "$XDG_CONFIG_HOME/op/plugins.sh"
+  fi
+
   # Set SSH_AUTH_SOCK for 1Password SSH agent (macOS only)
-  if is_macos; then
-    local op_sock="$HOME/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
-    if [[ -S "$op_sock" ]]; then
-      export SSH_AUTH_SOCK="$op_sock"
-    fi
+  local op_sock="$(op_ssh_agent_sock)"
+  if [[ -S "$op_sock" ]]; then
+    export SSH_AUTH_SOCK="$op_sock"
   fi
 fi
 

@@ -1,0 +1,13 @@
+# 1Password SSH agent keys (linked to ~/.config/1Password/ssh/agent.toml).
+# Only keys matching an entry below are served — keys in other vaults are
+# invisible to the agent. Entries are offered in listing order, and every
+# offered key is one attempt against a server's MaxAuthTries, so pin the
+# most-used items first and keep the set small.
+
+[[ssh-keys]]
+item = "Router"
+vault = "mbpro-local"
+
+# Remaining keys in the vault.
+[[ssh-keys]]
+vault = "mbpro-local"

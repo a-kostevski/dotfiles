@@ -1,0 +1,9 @@
+# Machine-local SSH hosts. Copy to ~/.ssh/config.local and fill in.
+# The file is untracked and unlinked; the main config Includes it after
+# the 1Password-generated Match blocks, so per-host key pins there still
+# take precedence.
+#
+# Host myserver
+#   HostName 203.0.113.1
+#   User me
+#   IdentitiesOnly yes
