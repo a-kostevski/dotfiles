@@ -116,9 +116,10 @@ defaults_write_protected com.apple.universalaccess HIDScrollZoomModifierMask -in
 # Follow the keyboard focus while zoomed in
 defaults_write_protected com.apple.universalaccess closeViewZoomFollowsFocus -bool true
 
-# Set language and text formats
+# Set language and text formats (locale string as System Settings writes it:
+# English with region United Kingdom, EUR currency)
 defaults write NSGlobalDomain AppleLanguages -array "en"
-defaults write NSGlobalDomain AppleLocale -string "en_GB@currency=EUR"
+defaults write NSGlobalDomain AppleLocale -string "en_001@currency=eur;rg=gbzzzz"
 defaults write NSGlobalDomain AppleMeasurementUnits -string "Centimeters"
 defaults write NSGlobalDomain AppleMetricUnits -bool true
 
@@ -128,13 +129,6 @@ defaults write NSGlobalDomain AppleMetricUnits -bool true
 
 # Enable lid wakeup
 sudo pmset -a lidwake 1
-
-# Remove the sleep image file to save disk space
-# sudo rm /private/var/vm/sleepimage
-# # Create a zero-byte file instead…
-# sudo touch /private/var/vm/sleepimage
-# # …and make sure it can’t be rewritten
-# sudo chflags uchg /private/var/vm/sleepimage
 
 ###############################################################################
 # Screen                                                                      #
@@ -223,7 +217,7 @@ defaults write com.apple.finder QuitMenuItem -bool true
 
 # Icon size and magnification
 defaults write com.apple.dock largesize -int 64
-defaults write com.apple.dock tilesize -int 32
+defaults write com.apple.dock tilesize -int 34
 defaults write com.apple.dock magnification -bool true
 
 # Minimize windows into their application’s icon
@@ -273,17 +267,10 @@ defaults write com.apple.terminal ShowLineMarks -int 0
 defaults write com.apple.terminal FocusFollowsMouse -bool true
 defaults write org.x.X11 wm_ffm -bool true
 
-# Enable “focus follows mouse” for Terminal.app and all X11 apps
-# i.e. hover over a window and start typing in it without clicking first
-#defaults write com.apple.terminal FocusFollowsMouse -bool true
-#defaults write org.x.X11 wm_ffm -bool true
-
-# Enable Secure Keyboard Entry in Terminal.app
+# Enable Secure Keyboard Entry in Terminal.app (blocks other processes from
+# reading keystrokes typed into it)
 # See: https://security.stackexchange.com/a/47786/8918
-# defaults write com.apple.terminal SecureKeyboardEntry -bool true
-
-# Disable the annoying line marks
-# defaults write com.apple.Terminal ShowLineMarks -int 0
+defaults write com.apple.terminal SecureKeyboardEntry -bool true
 
 ###############################################################################
 # TouchID for sudo                                                            #

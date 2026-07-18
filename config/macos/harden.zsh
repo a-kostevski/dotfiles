@@ -6,19 +6,24 @@
 #
 # Usage:
 #   harden.zsh                        Apply hardening (prompts for confirmation)
+#   harden.zsh --audit                Report drift from the hardened state (read-only)
 #   harden.zsh --restore <backup-dir> Revert a previous run from its backup
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.2.0"
+readonly SCRIPT_VERSION="1.3.0"
 readonly SCRIPT_DATE="2026-07-18"
 readonly MIN_MACOS_VERSION="10.15"
-readonly LOGIN_MESSAGE="This system is monitored and restricted to authorized users only."
+readonly LOGIN_MESSAGE="Hej motherfucker"
 readonly LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
 readonly LOG_FILE="$LOG_DIR/macos_hardening.log"
 readonly BACKUP_ROOT="$LOG_DIR/macos-hardening"
-readonly SLEEP_TIME=15
-readonly DISPLAY_SLEEP_TIME=10
-readonly HIBERNATE_MODE=25
+# This machine deliberately never system-sleeps (it hosts local services);
+# the security compensations are the immediate screen lock, the screen-saver
+# idle timer below, and destroyfvkeyonstandby for the rare standby path.
+readonly SLEEP_TIME=0
+readonly DISPLAY_SLEEP_TIME=20
+readonly HIBERNATE_MODE=0
+readonly SCREENSAVER_IDLE_SECONDS=300
 
 # Preference domains the hardening steps write to, backed up individually so
 # --restore can defaults-import them faithfully (the whole-defaults dump kept
@@ -31,11 +36,22 @@ readonly -a SYSTEM_PREF_DOMAINS=(
 )
 readonly -a USER_PREF_DOMAINS=(
    com.apple.AdLib
+   com.apple.LaunchServices
 )
 readonly -a HARDENED_PMSET_KEYS=(sleep displaysleep hibernatemode destroyfvkeyonstandby womp)
+# Inbound-listening launchd services this script disables. Remote Login
+# (system/com.openssh.sshd) is deliberately excluded — see configure_services.
+readonly -a HARDENED_SERVICES=(
+   system/com.apple.ODSAgent
+   system/com.apple.screensharing
+   system/com.apple.smbd
+   system/com.apple.nfsd
+   system/com.apple.AEServer
+)
 
 typeset -g LAST_BACKUP_DIR=""
 typeset -g HARDENING_USERNAME=""
+typeset -g AUDIT_DRIFT_COUNT=0
 
 initialize_logging() {
    # Hardening logs and backups may describe the machine's security posture.
@@ -126,9 +142,17 @@ backup_settings() {
       /usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate
       /usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode
       /usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --getloggingmode
+      /usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --getallowsigned
    } >"$backup_dir/firewall_backup.txt" 2>&1; then
       log_security "ERROR: Failed to back up firewall state"
       return 1
+   fi
+   # The screen-saver idle timer is a per-host key, which the per-user domain
+   # exports above do not cover.
+   if ! /usr/bin/defaults -currentHost read com.apple.screensaver idleTime \
+      >"$backup_dir/screensaver_idletime.txt" 2>/dev/null; then
+      rm -f "$backup_dir/screensaver_idletime.txt"
+      : >"$backup_dir/screensaver_idletime.txt.missing"
    fi
    if ! /usr/bin/sudo /bin/launchctl print-disabled system >"$backup_dir/launchctl_disabled.txt"; then
       log_security "ERROR: Failed to back up service state"
@@ -184,21 +208,19 @@ configure_firewall() {
    execute_command "/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setstealthmode on" "Enabling stealth mode" || return 1
    execute_command "/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setloggingmode on" "Enabling firewall logging" || return 1
    execute_command "/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setloggingopt detail" "Setting detailed logging" || return 1
+   # Signed software (built-in and downloaded) must not punch inbound holes
+   # automatically; every allowance should be an explicit user decision.
+   execute_command "/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setallowsigned off" "Disabling auto-allow for built-in signed software" || return 1
+   execute_command "/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setallowsignedapp off" "Disabling auto-allow for downloaded signed software" || return 1
 }
 
 # System services. Remote Login (system/com.openssh.sshd) is deliberately not
 # touched here: disabling it from a hardening run could lock out an active ssh
 # session; turn it off manually in System Settings if unused.
 configure_services() {
-   local services=(
-      "system/com.apple.ODSAgent"
-      "system/com.apple.screensharing"
-      "system/com.apple.smbd"
-      "system/com.apple.nfsd"
-   )
    local service
 
-   for service in "${services[@]}"; do
+   for service in "${HARDENED_SERVICES[@]}"; do
       execute_command "/usr/bin/sudo /bin/launchctl disable $service" "Disabling service: $service" || return 1
    done
 }
@@ -223,15 +245,21 @@ configure_power() {
 # sysadminctl is the supported path and prompts for the user's password.
 configure_screen_lock() {
    execute_command "/usr/sbin/sysadminctl -screenLock immediate -password -" "Requiring password immediately on screen lock" || return 1
+   # The immediate lock only engages once the screen saver or display sleep
+   # kicks in; without an idle timer the machine sits unlocked until
+   # displaysleep. Per-host, matching where System Settings writes it.
+   execute_command "/usr/bin/defaults -currentHost write com.apple.screensaver idleTime -int $SCREENSAVER_IDLE_SECONDS" "Starting screen saver after $SCREENSAVER_IDLE_SECONDS seconds idle" || return 1
 }
 
 # Security settings. pwpolicy -setglobalpolicy is deprecated; configuration
 # profiles are the supported path for password policy on current macOS, but
 # the tool still applies these to local accounts.
 configure_security() {
+   # policyAttributeMinutesUntilFailedAuthenticationReset is not included:
+   # setglobalpolicy accepts it but current macOS never records it (verified
+   # via -getglobalpolicy on Tahoe), so writing it only feigns coverage.
    local password_policies=(
       "maxFailedLoginAttempts=5"
-      "policyAttributeMinutesUntilFailedAuthenticationReset=15"
       "minChars=15"
       "requiresAlpha=1"
       "requiresNumeric=2"
@@ -251,13 +279,16 @@ configure_privacy() {
    # cache and can be overwritten from it.
    execute_command "/usr/bin/defaults write com.apple.AdLib allowApplePersonalizedAdvertising -bool false" "Disabling ad tracking" || return 1
    execute_command "/usr/bin/sudo /usr/bin/defaults write /Library/Preferences/com.apple.locationmenu.plist ShowSystemServices -bool true" "Configuring location services" || return 1
+   # Guard against a stray LSQuarantine=0 override: without the quarantine
+   # xattr on downloads, Gatekeeper never assesses them at all.
+   execute_command "/usr/bin/defaults write com.apple.LaunchServices LSQuarantine -bool true" "Ensuring download quarantine is enabled" || return 1
 }
 
 # Read-only posture checks for controls this script must not toggle itself
 # (FileVault enrollment is interactive; SIP and Gatekeeper are system-level
 # switches). Reported so drift is visible; never fatal.
 report_security_posture() {
-   local filevault sip gatekeeper
+   local filevault sip gatekeeper quarantine
    filevault=$(/usr/bin/fdesetup status 2>&1) || true
    sip=$(/usr/bin/csrutil status 2>&1) || true
    gatekeeper=$(/usr/sbin/spctl --status 2>&1) || true
@@ -267,6 +298,181 @@ report_security_posture() {
    [[ "$filevault" == *"On"* ]] || log_security "WARNING: FileVault is not enabled (System Settings > Privacy & Security, or fdesetup enable)"
    [[ "$sip" == *"enabled"* ]] || log_security "WARNING: System Integrity Protection is not enabled"
    [[ "$gatekeeper" == *"enabled"* ]] || log_security "WARNING: Gatekeeper assessments are not enabled"
+   # An LSQuarantine=0 override stops downloads from being tagged with the
+   # quarantine xattr, so Gatekeeper never assesses them even while enabled.
+   quarantine=$(/usr/bin/defaults read com.apple.LaunchServices LSQuarantine 2>/dev/null) || quarantine=""
+   [[ "$quarantine" != "0" ]] || log_security "WARNING: LSQuarantine is disabled — remove with: defaults delete com.apple.LaunchServices LSQuarantine"
+}
+
+# --audit support: compare every setting run_hardening writes against the
+# live system and report drift without changing anything. Checks never abort
+# the run under set -e; they only count mismatches.
+audit_check() {
+   local label="$1" expected="$2" actual="$3"
+   if [[ "$actual" == "$expected" ]]; then
+      log_security "AUDIT ok:    $label"
+   else
+      AUDIT_DRIFT_COUNT=$((AUDIT_DRIFT_COUNT + 1))
+      log_security "AUDIT drift: $label — expected '$expected', found '$actual'"
+   fi
+}
+
+audit_defaults() {
+   local label="$1" expected="$2"
+   shift 2
+   local actual
+   actual=$(/usr/bin/defaults read "$@" 2>/dev/null) || actual="(unset)"
+   audit_check "$label" "$expected" "$actual"
+}
+
+audit_updates() {
+   local key
+   for key in AutomaticCheckEnabled AutomaticDownload AutomaticallyInstallMacOSUpdates ConfigDataInstall CriticalUpdateInstall; do
+      audit_defaults "SoftwareUpdate $key" 1 /Library/Preferences/com.apple.SoftwareUpdate "$key"
+   done
+   audit_defaults "commerce AutoUpdate" 1 /Library/Preferences/com.apple.commerce AutoUpdate
+}
+
+audit_firewall() {
+   local state stealth logging
+   state=$(/usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate 2>&1) || state="(unreadable)"
+   [[ "$state" == *"enabled"* ]] && state=on || state=off
+   audit_check "firewall global state" on "$state"
+   stealth=$(/usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode 2>&1) || stealth="(unreadable)"
+   [[ "$stealth" == *"on"* || "$stealth" == *"enabled"* ]] && stealth=on || stealth=off
+   audit_check "firewall stealth mode" on "$stealth"
+   # Logging state needs root to read, and the option is not present on every
+   # macOS release; report rather than count when it cannot be determined.
+   logging=$(/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --getloggingmode 2>&1) || logging=""
+   if [[ "$logging" == *"Log mode is on"* ]]; then
+      audit_check "firewall logging" on on
+   elif [[ "$logging" == *"Log mode is off"* ]]; then
+      audit_check "firewall logging" on off
+   else
+      log_security "AUDIT skip:  firewall logging state not readable on this macOS"
+   fi
+   local allowsigned
+   allowsigned=$(/usr/libexec/ApplicationFirewall/socketfilterfw --getallowsigned 2>&1) || allowsigned="(unreadable)"
+   if [[ "$allowsigned" == *"built-in signed software DISABLED"* ]]; then
+      audit_check "firewall auto-allow built-in signed" off off
+   else
+      audit_check "firewall auto-allow built-in signed" off on
+   fi
+   if [[ "$allowsigned" == *"downloaded signed software DISABLED"* ]]; then
+      audit_check "firewall auto-allow downloaded signed" off off
+   else
+      audit_check "firewall auto-allow downloaded signed" off on
+   fi
+}
+
+audit_services() {
+   local disabled service name state
+   if ! disabled=$(/usr/bin/sudo /bin/launchctl print-disabled system 2>/dev/null); then
+      log_security "AUDIT skip:  could not read service state (sudo required)"
+      return 0
+   fi
+   for service in "${HARDENED_SERVICES[@]}"; do
+      name="${service#system/}"
+      if print -r -- "$disabled" | grep -Eq "\"$name\" => (true|disabled)"; then
+         state=disabled
+      else
+         state=enabled
+      fi
+      audit_check "service $name" disabled "$state"
+   done
+}
+
+audit_loginwindow() {
+   audit_defaults "loginwindow banner" "$LOGIN_MESSAGE" /Library/Preferences/com.apple.loginwindow LoginwindowText
+   audit_defaults "guest account disabled" 0 /Library/Preferences/com.apple.loginwindow GuestEnabled
+}
+
+audit_power() {
+   local pmset_output key expected actual
+   pmset_output=$(/usr/bin/pmset -g 2>/dev/null) || {
+      log_security "AUDIT skip:  could not read pmset settings"
+      return 0
+   }
+   local -A pmset_expected=(
+      sleep "$SLEEP_TIME"
+      displaysleep "$DISPLAY_SLEEP_TIME"
+      hibernatemode "$HIBERNATE_MODE"
+      destroyfvkeyonstandby 1
+      womp 0
+   )
+   for key in "${(k)pmset_expected[@]}"; do
+      expected="${pmset_expected[$key]}"
+      # Same parse as restore_pmset: keys may print capitalized and lines may
+      # carry annotations, so require a numeric second column.
+      actual=$(print -r -- "$pmset_output" | awk -v k="$key" 'tolower($1) == k && $2 ~ /^[0-9]+$/ {print $2; exit}')
+      audit_check "pmset $key" "$expected" "${actual:-(unset)}"
+   done
+}
+
+audit_screen_lock() {
+   # "status" itself is a read-only zsh special variable.
+   local lock_status idle
+   lock_status=$(/usr/sbin/sysadminctl -screenLock status 2>&1) || lock_status=""
+   if [[ "$lock_status" == *immediate* ]]; then
+      audit_check "screen lock delay" immediate immediate
+   else
+      audit_check "screen lock delay" immediate "${lock_status:-(unreadable)}"
+   fi
+   idle=$(/usr/bin/defaults -currentHost read com.apple.screensaver idleTime 2>/dev/null) || idle="(unset)"
+   audit_check "screen saver idle timer" "$SCREENSAVER_IDLE_SECONDS" "$idle"
+}
+
+audit_security() {
+   local policies policy
+   if ! policies=$(/usr/bin/pwpolicy -n /Local/Default -getglobalpolicy 2>/dev/null); then
+      log_security "AUDIT skip:  could not read password policy"
+      return 0
+   fi
+   for policy in \
+      "maxFailedLoginAttempts=5" \
+      "minChars=15" \
+      "requiresAlpha=1" \
+      "requiresNumeric=2" \
+      "requiresMixedCase=1" \
+      "usingHistory=15"; do
+      if print -r -- "$policies" | grep -qF "$policy"; then
+         audit_check "pwpolicy $policy" set set
+      else
+         audit_check "pwpolicy $policy" set "(not set)"
+      fi
+   done
+}
+
+audit_privacy() {
+   local quarantine
+   audit_defaults "personalized ads disabled" 0 com.apple.AdLib allowApplePersonalizedAdvertising
+   audit_defaults "location menu ShowSystemServices" 1 /Library/Preferences/com.apple.locationmenu ShowSystemServices
+   # Quarantine is effective unless explicitly overridden to 0, so an unset
+   # key (the OS default) is compliant.
+   quarantine=$(/usr/bin/defaults read com.apple.LaunchServices LSQuarantine 2>/dev/null) || quarantine="(unset)"
+   if [[ "$quarantine" == "0" ]]; then
+      audit_check "download quarantine (LSQuarantine)" enabled disabled
+   else
+      audit_check "download quarantine (LSQuarantine)" enabled enabled
+   fi
+}
+
+run_audit() {
+   AUDIT_DRIFT_COUNT=0
+   audit_updates
+   audit_firewall
+   audit_services
+   audit_loginwindow
+   audit_power
+   audit_screen_lock
+   audit_security
+   audit_privacy
+   report_security_posture
+   if ((AUDIT_DRIFT_COUNT > 0)); then
+      log_security "Audit found $AUDIT_DRIFT_COUNT setting(s) drifted from the hardened configuration"
+      return 1
+   fi
+   log_security "Audit clean: all hardened settings match"
 }
 
 run_hardening() {
@@ -324,11 +530,36 @@ restore_firewall() {
    if grep -q "Log mode is off" "$fw_file"; then
       execute_command "/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setloggingmode off" "Restoring firewall logging (off)" || return 1
    fi
+   # Pre-1.3 backups lack the allow-signed lines; leave those states alone.
+   if grep -q "built-in signed software ENABLED" "$fw_file"; then
+      execute_command "/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setallowsigned on" "Restoring auto-allow for built-in signed software (on)" || return 1
+   fi
+   if grep -q "downloaded signed software ENABLED" "$fw_file"; then
+      execute_command "/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setallowsignedapp on" "Restoring auto-allow for downloaded signed software (on)" || return 1
+   fi
+}
+
+restore_screensaver_idletime() {
+   local backup_dir="$1"
+   local file="$backup_dir/screensaver_idletime.txt"
+   if [[ -f "${file}.missing" ]]; then
+      execute_command "/usr/bin/defaults -currentHost delete com.apple.screensaver idleTime 2>/dev/null || true" "Removing screen-saver idle timer (absent before hardening)" || return 1
+   elif [[ -f "$file" ]]; then
+      local value
+      value=$(<"$file")
+      if [[ "$value" == <-> ]]; then
+         execute_command "/usr/bin/defaults -currentHost write com.apple.screensaver idleTime -int $value" "Restoring screen-saver idle timer ($value)" || return 1
+      else
+         log_security "Screen-saver idle backup unreadable; left unchanged"
+      fi
+   else
+      log_security "No screen-saver idle backup (pre-1.3 backup?); left unchanged"
+   fi
 }
 
 restore_services() {
    local disabled_file="$1" service name
-   for service in system/com.apple.ODSAgent system/com.apple.screensharing system/com.apple.smbd system/com.apple.nfsd; do
+   for service in "${HARDENED_SERVICES[@]}"; do
       name="${service#system/}"
       # print-disabled writes "name" => true (or => disabled on newer macOS)
       # for services that were already off before hardening.
@@ -380,6 +611,7 @@ restore_hardening() {
    else
       log_security "No pmset backup; power settings left unchanged"
    fi
+   restore_screensaver_idletime "$backup_dir" || return 1
 
    execute_command "/usr/bin/sudo /usr/bin/killall -HUP cfprefsd" "Refreshing system preferences" || return 1
    log_security "NOTE: password policy (pwpolicy) and screen-lock behaviour are not restored automatically"
@@ -393,6 +625,13 @@ main() {
       print -u2 -- "ERROR: Could not initialize macOS hardening log at $LOG_FILE"
       return 1
    }
+
+   if [[ "${1:-}" == "--audit" ]]; then
+      log_security "Starting hardening audit (read-only) for user: $HARDENING_USERNAME"
+      check_compatibility || return 1
+      run_audit
+      return
+   fi
 
    if [[ "${1:-}" == "--restore" ]]; then
       if [[ -z "${2:-}" ]]; then
