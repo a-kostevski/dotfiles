@@ -76,7 +76,7 @@ OPTIONS:
                                 (requires --install-packages; default: the
                                 profile's tier, e.g. standard -> standard)
     --apply-macos-defaults      Apply macOS system defaults (macOS only)
-    --harden                    Apply macOS security hardening (macOS only)
+    --harden                    Apply security hardening (macOS or Ubuntu)
     -f, --force                 Force overwrite existing files without backup
     -n, --dry-run               Show what would be done without making changes
     -v, --verbose               Enable verbose output
@@ -115,7 +115,7 @@ EXAMPLES:
     # Apply macOS defaults only (macOS)
     $SCRIPT_NAME --apply-macos-defaults
 
-    # Apply macOS security hardening only (macOS)
+    # Apply security hardening only (macOS or Ubuntu)
     $SCRIPT_NAME --harden
 
     # Sync configurations only (update symlinks)
@@ -292,8 +292,8 @@ run_os_installation() {
     return 0
   fi
 
-  if [[ "$OS_TYPE" != "macos" ]] && { [[ "$APPLY_MACOS_DEFAULTS" == "true" ]] || [[ "$APPLY_HARDENING" == "true" ]]; }; then
-    dot_error "--apply-macos-defaults and --harden are available only on macOS"
+  if [[ "$OS_TYPE" != "macos" ]] && [[ "$APPLY_MACOS_DEFAULTS" == "true" ]]; then
+    dot_error "--apply-macos-defaults is available only on macOS"
     exit 2
   fi
 
@@ -306,11 +306,9 @@ run_os_installation() {
       run_macos_provisioning
       ;;
     ubuntu)
-      if [[ "$INSTALL_PACKAGES" == "true" ]]; then
-        # shellcheck source=install/install-ubuntu.sh
-        source "$SCRIPT_DIR/install/install-ubuntu.sh"
-        install_ubuntu_packages
-      fi
+      # shellcheck source=install/install-ubuntu.sh
+      source "$SCRIPT_DIR/install/install-ubuntu.sh"
+      run_ubuntu_provisioning
       ;;
   esac
 }

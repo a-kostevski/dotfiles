@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# Sourced by bootstrap.sh when --install-packages is requested.
+# Sourced by bootstrap.sh. System actions are selected by its explicit flags.
 set -euo pipefail
 
 # Source shared library
@@ -8,6 +8,10 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh" 2>/dev/null || source "$(pwd)/ins
 # Source declarative package manifest reader (ubuntu_required_apt depends on
 # packages_select).
 source "$(dirname "${BASH_SOURCE[0]}")/packages.sh" 2>/dev/null || source "$(pwd)/install/packages.sh"
+
+: "${DRY_RUN:=}"
+: "${INSTALL_PACKAGES:=false}"
+: "${APPLY_HARDENING:=false}"
 
 readonly NEOVIM_MIN_VERSION="0.11.0"
 readonly NEOVIM_RELEASE_VERSION="0.11.4"
@@ -172,7 +176,26 @@ install_ubuntu_packages() {
   dot_success "Ubuntu package setup completed"
 }
 
+apply_ubuntu_hardening() {
+  dot_info "Applying Ubuntu security hardening..."
+  validate_file "$dot_root/config/ubuntu/harden.sh" "Security hardening configuration" || return 1
+  execute_cmd "bash '$dot_root/config/ubuntu/harden.sh'" || return 1
+  dot_success "Applied Ubuntu security hardening"
+}
+
+run_ubuntu_provisioning() {
+  dot_title "Running requested Ubuntu provisioning"
+
+  if [[ "$INSTALL_PACKAGES" == "true" ]]; then
+    install_ubuntu_packages
+  fi
+
+  if [[ "$APPLY_HARDENING" == "true" ]]; then
+    apply_ubuntu_hardening
+  fi
+}
+
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-  dot_error "Run ./bootstrap.sh --install-packages"
+  dot_error "Run ./bootstrap.sh with --install-packages or --harden"
   exit 2
 fi

@@ -36,7 +36,7 @@ help:
 	@echo "  make install-full     Install full profile"
 	@echo "  make install-packages Install OS packages (explicit opt-in)"
 	@echo "  make apply-macos-defaults Apply macOS system defaults"
-	@echo "  make harden           Apply macOS security hardening"
+	@echo "  make harden           Apply security hardening (macOS or Ubuntu)"
 	@echo ""
 	@echo "Maintenance:"
 	@echo "  make update          Update existing installation"
@@ -85,7 +85,7 @@ install-packages:
 apply-macos-defaults:
 	@$(BOOTSTRAP) --apply-macos-defaults $(if $(filter true,$(DRY_RUN)),--dry-run) $(ARGS)
 
-## Apply macOS security hardening explicitly
+## Apply security hardening explicitly (macOS or Ubuntu)
 harden:
 	@$(BOOTSTRAP) --harden $(if $(filter true,$(DRY_RUN)),--dry-run) $(ARGS)
 
@@ -201,7 +201,7 @@ bootstrap-help:
 		if [[ "$$first" =~ (^|[/[:space:]])(sh|bash|dash|ksh)([[:space:]]|$$) ]]; then \
 			targets+=("$$f"); \
 		fi; \
-	done < <(ls -1 bin/* install/* .githooks/* ./*.sh 2>/dev/null | sort -u); \
+	done < <(ls -1 bin/* install/* .githooks/* config/ubuntu/* ./*.sh 2>/dev/null | sort -u); \
 	if [ "$${#targets[@]}" -eq 0 ]; then \
 		echo "lint-shell: no shell scripts discovered"; \
 		exit 1; \

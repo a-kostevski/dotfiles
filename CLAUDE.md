@@ -21,7 +21,7 @@ Personal dotfiles for development environment configuration across macOS and Ubu
 # Opt-in mutations (each explicit; macOS-only ones prompt for sudo)
 ./bootstrap.sh --install-packages        # Install OS packages (tier via --packages)
 ./bootstrap.sh --apply-macos-defaults    # Write macOS defaults (incl. Touch ID PAM on 14+)
-./bootstrap.sh --harden                  # Apply macOS security hardening
+./bootstrap.sh --harden                  # Apply security hardening (macOS or Ubuntu)
 
 # Using Makefile
 make install                             # Link minimal profile (PROFILE overrides)

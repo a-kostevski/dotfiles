@@ -60,8 +60,10 @@ files it would overwrite. Nothing else is touched unless you pass one of these:
   and UI preferences, and on macOS 14+ appends a Touch ID entry to
   `/etc/pam.d/sudo_local` (PAM). Skipped on older macOS or when the PAM
   template is absent.
-- `--harden` *(macOS only)* — **prompts for sudo** and applies security
-  hardening (`config/macos/harden.zsh`).
+- `--harden` — **prompts for sudo** and applies security hardening
+  (`config/macos/harden.zsh` on macOS, `config/ubuntu/harden.sh` on Ubuntu).
+  Both scripts back up the state they change and support `--audit`
+  (read-only drift report) and `--restore <backup-dir>` when run directly.
 - `dotfiles clean --all` — removes **every** broken symlink under `~/.config`
   and `~/.local/bin`. Ordinary sync/clean only touch links this repo owns.
 
@@ -152,7 +154,7 @@ at the end without aborting the rest of the install.
 # Install OS packages (explicit opt-in)
 ./bootstrap.sh --profile full --install-packages
 
-# Apply macOS defaults or security hardening (each is explicit and macOS-only)
+# Apply macOS defaults (macOS-only) or security hardening (macOS or Ubuntu)
 ./bootstrap.sh --apply-macos-defaults
 ./bootstrap.sh --harden
 
@@ -260,6 +262,9 @@ dotfiles uninstall --yes        # skip the confirmation prompt
 - Optional network extras (Neovim, eza, uv, thefuck) retried and reported
   without aborting the rest of the install
 - Compatibility aliases (fd, bat)
+- Security hardening (`--harden`): unattended upgrades, ufw default-deny
+  firewall, sshd drop-in hardening, inbound service disabling, kernel and
+  network sysctls, pre-login banner, apport/motd-news telemetry off
 
 ## Manual Steps
 
