@@ -64,6 +64,15 @@ if command_exists op; then
     source "$XDG_CONFIG_HOME/op/plugins.sh"
   fi
 
+  # Declared op shell plugins: wrap installed tools so credentials come from
+  # 1Password (`op plugin init <name>` once per machine binds the item;
+  # unconfigured plugins pass commands through untouched)
+  local -a op_plugins=(gh cargo)
+  local op_plugin
+  for op_plugin in $op_plugins; do
+    command_exists "$op_plugin" && alias "$op_plugin"="op plugin run -- $op_plugin"
+  done
+
   # Set SSH_AUTH_SOCK for 1Password SSH agent (macOS only)
   local op_sock="$(op_ssh_agent_sock)"
   if [[ -S "$op_sock" ]]; then
