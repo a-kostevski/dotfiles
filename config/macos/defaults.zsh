@@ -74,8 +74,13 @@ mkdir -p "$HOME/Pictures/mac-screenshots"
 # General UI/UX                                                               #
 ###############################################################################
 
-# Disable the sound effects on boot
-sudo nvram SystemAudioVolume="%80"
+# Disable the sound effects on boot. Apple Silicon uses StartupMute; the
+# SystemAudioVolume trick only works on Intel Macs.
+if [[ "$(uname -m)" == "arm64" ]]; then
+  sudo nvram StartupMute=%01
+else
+  sudo nvram SystemAudioVolume="%80"
+fi
 
 # Increase window resize speed for Cocoa applications
 defaults write NSGlobalDomain NSWindowResizeTime -float 0.001
@@ -101,6 +106,13 @@ defaults write NSGlobalDomain AppleKeyboardUIMode -int 3
 defaults write NSGlobalDomain NSAutomaticCapitalizationEnabled -bool false
 defaults write NSGlobalDomain NSAutomaticSpellingCorrectionEnabled -bool false
 defaults write NSGlobalDomain NSAutomaticTextReplacementEnabled -bool false
+defaults write NSGlobalDomain WebAutomaticSpellingCorrectionEnabled -bool false
+
+# Fast key repeat; disable the press-and-hold accent popup so held keys
+# actually repeat
+defaults write NSGlobalDomain KeyRepeat -int 1
+defaults write NSGlobalDomain InitialKeyRepeat -int 10
+defaults write NSGlobalDomain ApplePressAndHoldEnabled -bool false
 
 # Disable automatic substitutions
 defaults write NSGlobalDomain NSAutomaticQuoteSubstitutionEnabled -bool false
@@ -150,6 +162,10 @@ defaults write com.apple.finder DisableAllAnimations -bool true
 # Show hidden files
 defaults write com.apple.finder AppleShowAllFiles -bool true
 
+# New Finder windows open in the home directory
+defaults write com.apple.finder NewWindowTarget -string "PfHm"
+defaults write com.apple.finder NewWindowTargetPath -string "file://${HOME}/"
+
 # Always open everything in Finder's list view.
 # (domain is case-sensitive: com.apple.finder, not com.apple.Finder)
 defaults write com.apple.finder FXPreferredViewStyle -string "Nlsv"
@@ -172,6 +188,9 @@ configure_finder_icon_info
 
 # Disable the warning before emptying the Trash
 defaults write com.apple.finder WarnOnEmptyTrash -bool false
+
+# Remove items from the Trash automatically after 30 days
+defaults write com.apple.finder FXRemoveOldTrashItems -bool true
 
 # Expand the following File Info panes:
 # “General”, “Open with”, and “Sharing & Permissions”
@@ -216,9 +235,13 @@ defaults write com.apple.finder QuitMenuItem -bool true
 ###############################################################################
 
 # Icon size and magnification
-defaults write com.apple.dock largesize -int 64
+defaults write com.apple.dock largesize -int 71
 defaults write com.apple.dock tilesize -int 34
 defaults write com.apple.dock magnification -bool true
+
+# Auto-hide the Dock with no reveal delay
+defaults write com.apple.dock autohide -bool true
+defaults write com.apple.dock autohide-delay -float 0
 
 # Minimize windows into their application’s icon
 defaults write com.apple.dock minimize-to-application -bool true
@@ -228,6 +251,9 @@ defaults write com.apple.dock mru-spaces -bool false
 
 # Don’t show recent applications in Dock
 defaults write com.apple.dock show-recents -bool false
+
+# Hide Siri from the menu bar
+defaults write com.apple.Siri StatusMenuVisible -bool false
 
 ###############################################################################
 # TextEdit, and Disk Utility                                                  #
@@ -332,8 +358,8 @@ defaults write com.apple.ActivityMonitor OpenMainWindow -bool true
 # Visualize CPU usage in the Activity Monitor Dock icon
 defaults write com.apple.ActivityMonitor IconType -int 5
 
-# Show all processes in Activity Monitor
-defaults write com.apple.ActivityMonitor ShowCategory -int 0
+# Show all processes in Activity Monitor (valid codes are 100-107; 100 = All)
+defaults write com.apple.ActivityMonitor ShowCategory -int 100
 
 # Sort Activity Monitor results by CPU usage
 defaults write com.apple.ActivityMonitor SortColumn -string "CPUUsage"
