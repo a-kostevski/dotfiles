@@ -18,6 +18,14 @@ set_plist_value() {
     || plistbuddy -c "Add ${path} ${type} ${value}" "$plist"
 }
 
+# Some preference domains (com.apple.universalaccess, com.apple.Safari) are
+# TCC-protected: writes fail unless the invoking terminal has Full Disk
+# Access. Skip them with a notice instead of aborting the run under set -e.
+defaults_write_protected() {
+  defaults write "$@" 2>/dev/null \
+    || echo "Skipped (needs Full Disk Access): defaults write $*"
+}
+
 ensure_plist_dict() {
   local plist="$1"
   local path="$2"
@@ -72,6 +80,10 @@ sudo nvram SystemAudioVolume="%80"
 # Increase window resize speed for Cocoa applications
 defaults write NSGlobalDomain NSWindowResizeTime -float 0.001
 
+# Move any window by holding Ctrl+Cmd and dragging anywhere in it
+# (needed for kitty, which runs with hide_window_decorations)
+defaults write NSGlobalDomain NSWindowShouldDragOnGesture -bool true
+
 # Save to disk (not to iCloud) by default
 defaults write NSGlobalDomain NSDocumentSaveNewDocumentsToCloud -bool false
 
@@ -80,11 +92,6 @@ defaults write com.apple.CrashReporter DialogType -string "none"
 
 # Enable full keyboard access for all controls (e.g. enable Tab in modal dialogs)
 defaults write NSGlobalDomain AppleKeyboardUIMode -int 3
-
-# Reveal IP address, hostname, OS version, etc. when clicking the clock in the
-# login window
-sudo defaults write /Library/Preferences/com.apple.loginwindow \
-  AdminHostInfo HostName
 
 ###############################################################################
 # Trackpad, mouse, keyboard, Bluetooth accessories, and input                 #
@@ -102,15 +109,12 @@ defaults write NSGlobalDomain NSAutomaticSmartDashesEnabled -bool false
 defaults write NSGlobalDomain NSAutomaticDashSubstitutionEnabled -bool false
 defaults write NSGlobalDomain NSAutomaticPeriodSubstitutionEnabled -bool false
 
-# Increase sound quality for Bluetooth headphones/headsets
-defaults write com.apple.BluetoothAudioAgent "Apple Bitpool Min (editable)" -int 40
-
 # Use scroll gesture with the Ctrl (^) modifier key to zoom
-defaults write com.apple.universalaccess closeViewScrollWheelToggle -bool true
-defaults write com.apple.universalaccess HIDScrollZoomModifierMask -int 262144
+defaults_write_protected com.apple.universalaccess closeViewScrollWheelToggle -bool true
+defaults_write_protected com.apple.universalaccess HIDScrollZoomModifierMask -int 262144
 
 # Follow the keyboard focus while zoomed in
-defaults write com.apple.universalaccess closeViewZoomFollowsFocus -bool true
+defaults_write_protected com.apple.universalaccess closeViewZoomFollowsFocus -bool true
 
 # Set language and text formats
 defaults write NSGlobalDomain AppleLanguages -array "en"
@@ -203,10 +207,9 @@ defaults write com.apple.finder ShowPathbar -bool true
 defaults write com.apple.desktopservices DSDontWriteNetworkStores -bool true
 defaults write com.apple.desktopservices DSDontWriteUSBStores -bool true
 
-# Automatically open a new Finder window when a volume is mounted
-defaults write com.apple.frameworks.diskimages auto-open-ro-root -bool true
-defaults write com.apple.frameworks.diskimages auto-open-rw-root -bool true
-defaults write com.apple.finder OpenWindowForNewRemovableDisk -bool true
+# Auto-opening mounted volumes (auto-open-ro-root / auto-open-rw-root /
+# OpenWindowForNewRemovableDisk) is deliberately NOT enabled: automatically
+# opening removable media is a classic malicious-USB vector.
 
 # Default search path to whole system & system files
 defaults write com.apple.finder FXDefaultSearchScope -string "SCev"
@@ -251,12 +254,6 @@ defaults write com.apple.DiskUtility advanced-image-options -bool true
 ###############################################################################
 # Mac App Store                                                               #
 ###############################################################################
-
-# Enable the WebKit Developer Tools in the Mac App Store
-defaults write com.apple.appstore WebKitDeveloperExtras -bool true
-
-# Enable Debug Menu in the Mac App Store
-defaults write com.apple.appstore ShowDebugMenu -bool true
 
 # Software update policy (automatic checks/downloads, critical updates, app
 # auto-update) is owned by harden.zsh, which writes the effective system-level
@@ -328,15 +325,15 @@ defaults write com.apple.TimeMachine DoNotOfferNewDisksForBackup -bool true
 # Safari                                                                      #
 ###############################################################################
 # Don’t send search queries to Apple
-defaults write com.apple.Safari UniversalSearchEnabled -bool false
-defaults write com.apple.Safari SuppressSearchSuggestions -bool true
+defaults_write_protected com.apple.Safari UniversalSearchEnabled -bool false
+defaults_write_protected com.apple.Safari SuppressSearchSuggestions -bool true
 
 # Enable the Develop menu and the Web Inspector in Safari
-defaults write com.apple.Safari IncludeDevelopMenu -bool true
-defaults write com.apple.Safari WebKitDeveloperExtrasEnabledPreferenceKey -bool true
-defaults write com.apple.Safari com.apple.Safari.ContentPageGroupIdentifier.WebKit2DeveloperExtrasEnabled -bool true
+defaults_write_protected com.apple.Safari IncludeDevelopMenu -bool true
+defaults_write_protected com.apple.Safari WebKitDeveloperExtrasEnabledPreferenceKey -bool true
+defaults_write_protected com.apple.Safari com.apple.Safari.ContentPageGroupIdentifier.WebKit2DeveloperExtrasEnabled -bool true
 
-defaults write com.apple.Safari AutoOpenSafeDownloads -bool false
+defaults_write_protected com.apple.Safari AutoOpenSafeDownloads -bool false
 
 ###############################################################################
 # Activity Monitor                                                            #
@@ -367,26 +364,16 @@ defaults write NSGlobalDomain PMPrintingExpandedStateForPrint2 -bool true
 # Kill affected applications                                                  #
 ###############################################################################
 
+# Only the applications this script actually configures.
 for app in "Activity Monitor" \
-  "Address Book" \
-  "Calendar" \
   "cfprefsd" \
-  "Contacts" \
+  "Disk Utility" \
   "Dock" \
   "Finder" \
-  "Google Chrome Canary" \
-  "Google Chrome" \
-  "Mail" \
-  "Messages" \
-  "Opera" \
-  "Photos" \
   "Safari" \
-  "SizeUp" \
-  "Spectacle" \
   "SystemUIServer" \
   "Terminal" \
-  "Transmission" \
-  "iCal"; do
+  "TextEdit"; do
   # Most applications are not running during provisioning.
   killall "${app}" &>/dev/null || true
 done
