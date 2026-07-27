@@ -1,0 +1,60 @@
+#!/usr/bin/env swift
+import Cocoa
+
+// keylock — block all keyboard input for N seconds (default 10).
+// Usage: keylock [seconds]
+
+let duration = CommandLine.arguments.dropFirst().first.flatMap(Double.init) ?? 10
+
+var tap: CFMachPort?
+
+let callback: CGEventTapCallBack = { _, type, _, _ in
+    // macOS disables a tap it thinks is unresponsive; re-enable and keep blocking
+    if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput,
+       let tap {
+        CGEvent.tapEnable(tap: tap, enable: true)
+    }
+    return nil
+}
+
+let mask: CGEventMask =
+    (1 << CGEventType.keyDown.rawValue) |
+    (1 << CGEventType.keyUp.rawValue) |
+    (1 << CGEventType.flagsChanged.rawValue)
+
+tap = CGEvent.tapCreate(
+    tap: .cgSessionEventTap,
+    place: .headInsertEventTap,
+    options: .defaultTap,
+    eventsOfInterest: mask,
+    callback: callback,
+    userInfo: nil
+)
+
+guard let tap else {
+    fputs("""
+    keylock: failed to create event tap.
+    Grant your terminal Accessibility permission in
+    System Settings > Privacy & Security > Accessibility, then retry.
+
+    """, stderr)
+    exit(1)
+}
+
+let source = CFMachPortCreateRunLoopSource(kCFAllocatorDefault, tap, 0)
+CFRunLoopAddSource(CFRunLoopGetCurrent(), source, .commonModes)
+CGEvent.tapEnable(tap: tap, enable: true)
+
+print("Keyboard locked — clean away!")
+var remaining = Int(duration.rounded())
+Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in
+    remaining -= 1
+    if remaining <= 0 {
+        CGEvent.tapEnable(tap: tap, enable: false)
+        print("\rUnlocked.        ")
+        exit(0)
+    }
+    print("\r\(remaining)s remaining ", terminator: "")
+    fflush(stdout)
+}
+CFRunLoopRun()
