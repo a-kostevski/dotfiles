@@ -3,8 +3,18 @@ import Cocoa
 
 // keylock — block all keyboard input for N seconds (default 10).
 // Usage: keylock [seconds]
+// Durations are clamped to a safety cap of 300s; override with KEYLOCK_MAX=<seconds>.
 
-let duration = CommandLine.arguments.dropFirst().first.flatMap(Double.init) ?? 10
+let cap = ProcessInfo.processInfo.environment["KEYLOCK_MAX"].flatMap(Double.init) ?? 300
+var duration = CommandLine.arguments.dropFirst().first.flatMap(Double.init) ?? 10
+guard duration > 0 else {
+    fputs("keylock: duration must be a positive number of seconds\n", stderr)
+    exit(1)
+}
+if duration > cap {
+    fputs("keylock: \(Int(duration))s exceeds the \(Int(cap))s safety cap, clamping (raise with KEYLOCK_MAX)\n", stderr)
+    duration = cap
+}
 
 var tap: CFMachPort?
 
