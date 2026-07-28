@@ -18,27 +18,53 @@ typealias MsgSendFloatPtr = @convention(c) (AnyObject, Selector, UnsafeMutablePo
 typealias MsgSendFloatBool = @convention(c) (AnyObject, Selector, Float, Bool) -> Bool
 typealias MsgSendPtr = @convention(c) (AnyObject, Selector, UnsafeMutableRawPointer) -> Bool
 
-// Status struct matching CBBlueLightStatus
-struct CBStatus {
-    var enabled: Bool = false
-    var sunSchedulePermitted: Bool = false
-    var available: Bool = false
-    var active: Bool = false
+// CBBlueLightStatus is 40 bytes and is read through a raw buffer at explicit
+// offsets rather than a Swift struct. getBlueLightStatus: writes all 40; a
+// mirrored Swift struct that came up short would be overflowed on every call,
+// corrupting the heap. The offsets below were confirmed by sentinel-probing
+// the real framework:
+//
+//   +0  active               currently tinting (schedule OR manual override)
+//   +1  enabled              manual override, what setEnabled: writes
+//   +2  sunSchedulePermitted
+//   +4  mode                 0 = manual, 1 = scheduled
+//   +8  schedule from        hour, then minute at +12
+//   +16 schedule to          hour, then minute at +20
+//   +24 disableFlags
+//   +32 available
+private let STATUS_SIZE = 64 // generous: never let the framework write past us
+
+struct BlueLightStatus {
+    var active = false
+    var enabled = false
     var mode: Int32 = 0
-    var schedule: Int32 = 0
-    var disableFlags: UInt64 = 0
-    var availableOptions: UInt64 = 0
+    var fromHour: Int32 = 0
+    var fromMinute: Int32 = 0
+    var toHour: Int32 = 0
+    var toMinute: Int32 = 0
+    var available = false
 }
 
-func isEnabled() -> Bool {
-    var status = CBStatus()
+func readStatus() -> BlueLightStatus {
+    let raw = UnsafeMutableRawPointer.allocate(byteCount: STATUS_SIZE, alignment: 16)
+    defer { raw.deallocate() }
+    memset(raw, 0, STATUS_SIZE)
+
     let sel = NSSelectorFromString("getBlueLightStatus:")
     let impl = class_getMethodImplementation(type(of: client), sel)
     let fn = unsafeBitCast(impl, to: MsgSendPtr.self)
-    _ = withUnsafeMutablePointer(to: &status) { ptr in
-        fn(client, sel, ptr)
-    }
-    return status.enabled
+    _ = fn(client, sel, raw)
+
+    var s = BlueLightStatus()
+    s.active = raw.load(fromByteOffset: 0, as: UInt8.self) == 1
+    s.enabled = raw.load(fromByteOffset: 1, as: UInt8.self) == 1
+    s.mode = raw.load(fromByteOffset: 4, as: Int32.self)
+    s.fromHour = raw.load(fromByteOffset: 8, as: Int32.self)
+    s.fromMinute = raw.load(fromByteOffset: 12, as: Int32.self)
+    s.toHour = raw.load(fromByteOffset: 16, as: Int32.self)
+    s.toMinute = raw.load(fromByteOffset: 20, as: Int32.self)
+    s.available = raw.load(fromByteOffset: 32, as: UInt8.self) == 1
+    return s
 }
 
 func setEnabled(_ on: Bool) {
@@ -46,6 +72,15 @@ func setEnabled(_ on: Bool) {
     let impl = class_getMethodImplementation(type(of: client), sel)
     let fn = unsafeBitCast(impl, to: MsgSendBool.self)
     _ = fn(client, sel, on)
+}
+
+// Report what the screen is actually doing, not what we asked for. A schedule
+// can hold Night Shift on after the manual override is cleared, and callers
+// need to see that rather than a false success.
+func applyAndReport(_ on: Bool) -> String {
+    setEnabled(on)
+    usleep(300_000)
+    return readStatus().active ? "on" : "off"
 }
 
 func getStrength() -> Int {
@@ -67,15 +102,22 @@ func setStrength(_ percent: Int) {
 
 let args = CommandLine.arguments
 switch args.count > 1 ? args[1] : "status" {
-case "on":     setEnabled(true);  print("on")
-case "off":    setEnabled(false); print("off")
-case "toggle": let on = !isEnabled(); setEnabled(on); print(on ? "on" : "off")
-case "status": print(isEnabled() ? "on" : "off")
+case "on":     print(applyAndReport(true))
+case "off":    print(applyAndReport(false))
+case "toggle": print(applyAndReport(!readStatus().active))
+case "status": print(readStatus().active ? "on" : "off")
+case "info":
+    let s = readStatus()
+    print("active=\(s.active ? "on" : "off")")
+    print("enabled=\(s.enabled ? "on" : "off")")
+    print("mode=\(s.mode)")
+    print("schedule=\(String(format: "%02d:%02d-%02d:%02d", s.fromHour, s.fromMinute, s.toHour, s.toMinute))")
+    print("available=\(s.available ? "yes" : "no")")
 case "temp":
     if args.count > 2, let v = Int(args[2]), (0...100).contains(v) {
         setStrength(v); print(v)
     } else {
         print(getStrength())
     }
-default: fputs("usage: nightshift-helper [on|off|toggle|status|temp [0-100]]\n", stderr); exit(1)
+default: fputs("usage: nightshift-helper [on|off|toggle|status|info|temp [0-100]]\n", stderr); exit(1)
 }

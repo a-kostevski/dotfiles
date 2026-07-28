@@ -87,9 +87,38 @@ run_helper() {
   echo "$output"
 }
 
-# Get current Night Shift status
+# Get current Night Shift status (what the screen is actually doing)
 get_status() {
   run_helper status
+}
+
+# Read one key from the helper's `info` output
+get_info() {
+  run_helper info | sed -n "s/^$1=//p"
+}
+
+# Report the state actually achieved. setEnabled only writes the manual
+# override; an active schedule can hold Night Shift on regardless, and saying
+# "disabled" when the screen is still warm would be a lie.
+report_result() {
+  local want="$1" got="$2"
+
+  if [[ "$QUIET" == true ]]; then
+    return 0
+  fi
+
+  if [[ "$got" == "$want" ]]; then
+    if [[ "$got" == "on" ]]; then
+      echo "  ${GREEN}Night Shift enabled${RESET}"
+    else
+      echo "  ${BLUE}Night Shift disabled${RESET}"
+    fi
+    return 0
+  fi
+
+  local sched
+  sched=$(get_info schedule)
+  echo "  ${YELLOW}Manual override set to ${want}, but a schedule (${sched}) is holding Night Shift ${got}${RESET}"
 }
 
 # Cancel any existing timer (only if it is verifiably ours)
@@ -189,13 +218,25 @@ EOF
 
 # Show status formatted
 show_status() {
-  local state
+  local state override mode sched
   state=$(get_status)
 
   if [[ "$state" == "on" ]]; then
     echo "Night Shift: ${GREEN}ON${RESET}"
   else
     echo "Night Shift: ${BLUE}OFF${RESET}"
+  fi
+
+  # Distinguish "on because you turned it on" from "on because of a schedule",
+  # which is otherwise invisible and makes `off` look broken.
+  override=$(get_info enabled)
+  mode=$(get_info mode)
+  if [[ -n "$override" ]]; then
+    echo "Override:    ${override}"
+  fi
+  if [[ "$mode" != "0" ]]; then
+    sched=$(get_info schedule)
+    echo "Schedule:    ${sched}"
   fi
 
   # Show timer status
@@ -210,7 +251,9 @@ show_status() {
   # Show temperature
   local temp
   temp=$(run_helper temp 2>/dev/null)
-  [[ -n "$temp" ]] && echo "Temperature: ${temp}%"
+  if [[ -n "$temp" ]]; then
+    echo "Temperature: ${temp}%"
+  fi
 }
 
 # Main function
@@ -260,25 +303,19 @@ main() {
   case "$cmd" in
     on)
       cancel_timer
-      run_helper on >/dev/null
-      [[ "$QUIET" != true ]] && echo "  ${GREEN}Night Shift enabled${RESET}"
+      report_result on "$(run_helper on)"
       ;;
     off)
       cancel_timer
-      run_helper off >/dev/null
-      [[ "$QUIET" != true ]] && echo "  ${BLUE}Night Shift disabled${RESET}"
+      report_result off "$(run_helper off)"
       ;;
     toggle)
       cancel_timer
-      local after
+      local want after
+      # Base the flip on what the screen is doing, not on the manual override.
+      [[ "$(get_status)" == "on" ]] && want="off" || want="on"
       after=$(run_helper toggle)
-      if [[ "$QUIET" != true ]]; then
-        if [[ "$after" == "on" ]]; then
-          echo "  ${GREEN}Night Shift enabled${RESET}"
-        else
-          echo "  ${BLUE}Night Shift disabled${RESET}"
-        fi
-      fi
+      report_result "$want" "$after"
       ;;
     status)
       show_status
@@ -295,7 +332,9 @@ main() {
       ;;
     cancel)
       cancel_timer
-      [[ "$QUIET" != true ]] && echo "  ${GREEN}Timer cancelled${RESET}"
+      if [[ "$QUIET" != true ]]; then
+        echo "  ${GREEN}Timer cancelled${RESET}"
+      fi
       ;;
     *)
       error_exit "Unknown command: $cmd. Use --help for usage information."

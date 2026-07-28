@@ -2,36 +2,71 @@
 
 #######################################
 # Script Name: cantsleep
-# Description: Toggle macOS menu bar clock to remind yourself to wind down
-# Usage: cantsleep [--help|--status|--quiet]
+# Description: Wind-down mode for macOS — analog clock, Night Shift, Focus,
+#              and a dimmed screen, applied and reversed as one switch
+# Usage: cantsleep [on|off|toggle|status] [options]
 #######################################
 
 set -euo pipefail
 
 SCRIPT_NAME=$(basename "$0")
 readonly SCRIPT_NAME
+SCRIPT_DIR=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+readonly SCRIPT_DIR
+
 readonly CLOCK_DOMAIN="com.apple.menuextra.clock"
+readonly BRIGHTNESS_HELPER="${SCRIPT_DIR}/brightness-helper.swift"
+readonly NSHIFT="${SCRIPT_DIR}/nshift"
+
+# Brightness must survive a reboot to be restorable, so this is state (XDG
+# state home) rather than runtime data — unlike nshift's timer PID, which
+# correctly lives in TMPDIR. The file's presence is the authoritative
+# wind-down state.
+STATE_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/cantsleep"
+readonly STATE_DIR
+readonly STATE_FILE="${STATE_DIR}/state"
+
+# Tunables (env overridable)
+DIM_TARGET="${CANTSLEEP_BRIGHTNESS:-30}"
+FOCUS_ON_SHORTCUT="${CANTSLEEP_FOCUS_ON:-Wind Down On}"
+FOCUS_OFF_SHORTCUT="${CANTSLEEP_FOCUS_OFF:-Wind Down Off}"
+
+QUIET=false
+DO_NIGHTSHIFT=true
+DO_DND=true
+DO_BRIGHTNESS=true
+
+# Per-run outcome, reported as a summary. Each effect is independent: one
+# failing must not abort the rest, so nothing here uses a bare `set -e` exit.
+APPLIED=()
+SKIPPED=()
+SAVED_BRIGHTNESS=""
+SAVED_NIGHTSHIFT=""
 
 # Color setup (if supported)
 if command -v tput >/dev/null 2>&1 && [[ -t 1 ]]; then
   GREEN=$(tput setaf 2)
   YELLOW=$(tput setaf 3)
   BLUE=$(tput setaf 4)
+  RED=$(tput setaf 1)
   RESET=$(tput sgr0)
 else
   GREEN=""
   YELLOW=""
   BLUE=""
+  RED=""
   RESET=""
 fi
-readonly GREEN YELLOW BLUE RESET
-
-QUIET=false
+readonly GREEN YELLOW BLUE RED RESET
 
 # Error handler
 error_exit() {
-  echo "ERROR: $1" >&2
+  echo "${RED}ERROR:${RESET} $1" >&2
   exit 1
+}
+
+say() {
+  [[ "$QUIET" == true ]] || echo "$@"
 }
 
 # Platform check
@@ -41,10 +76,228 @@ check_platform() {
   command -v killall >/dev/null 2>&1 || error_exit "killall command not found"
 }
 
-# Get current clock state
-get_clock_state() {
-  defaults read "${CLOCK_DOMAIN}" IsAnalog 2>/dev/null || echo "0"
+#######################################
+# State
+#######################################
+
+state_is_on() {
+  [[ -f "$STATE_FILE" ]]
 }
+
+# Persist what has to be put back on exit. An empty value for a key means that
+# effect was not touched this run and must be left alone.
+state_write() {
+  mkdir -p "$STATE_DIR"
+  chmod 700 "$STATE_DIR" 2>/dev/null || true
+  {
+    printf 'prev_brightness=%s\n' "${1:-}"
+    printf 'prev_nightshift=%s\n' "${2:-}"
+  } >"$STATE_FILE"
+}
+
+state_clear() {
+  rm -f "$STATE_FILE"
+}
+
+# Echo a saved value, or nothing if the file or key is absent/malformed.
+state_get() {
+  [[ -f "$STATE_FILE" ]] || return 0
+  sed -n "s/^$1=\([A-Za-z0-9]\{1,3\}\)\$/\1/p" "$STATE_FILE" 2>/dev/null || true
+}
+
+#######################################
+# Effects
+#######################################
+
+# Menu bar clock: analog reads as "wind down", digital as normal.
+clock_set() {
+  local analog="$1"
+  if defaults write "${CLOCK_DOMAIN}" IsAnalog -bool "$analog" 2>/dev/null; then
+    killall SystemUIServer 2>/dev/null || true
+    if [[ "$analog" == true ]]; then
+      APPLIED+=("Clock set to analog")
+    else
+      APPLIED+=("Clock set to digital")
+    fi
+  else
+    SKIPPED+=("Clock (could not write ${CLOCK_DOMAIN})")
+  fi
+}
+
+clock_is_analog() {
+  [[ "$(defaults read "${CLOCK_DOMAIN}" IsAnalog 2>/dev/null || echo 0)" == "1" ]]
+}
+
+# Night Shift is delegated to the sibling nshift script rather than driven
+# through its Swift helper directly, so timer and cancel semantics stay in
+# one place.
+nightshift_set() {
+  local want="$1" context="${2:-set}"
+  [[ "$DO_NIGHTSHIFT" == true ]] || return 0
+
+  if [[ ! -x "$NSHIFT" ]]; then
+    SKIPPED+=("Night Shift (nshift not found at $NSHIFT)")
+    return 0
+  fi
+
+  if ! "$NSHIFT" "$want" --quiet >/dev/null 2>&1; then
+    SKIPPED+=("Night Shift (nshift failed — is Swift installed?)")
+    return 0
+  fi
+
+  # setEnabled only writes the manual override; a schedule can hold Night
+  # Shift on regardless. Report what the screen is doing, not what we asked.
+  local got
+  case "$(nightshift_status || true)" in
+    ON) got="on" ;;
+    OFF) got="off" ;;
+    *) got="" ;;
+  esac
+
+  if [[ -z "$got" || "$got" == "$want" ]]; then
+    if [[ "$context" == "restore" ]]; then
+      APPLIED+=("Night Shift restored to $want")
+    else
+      APPLIED+=("Night Shift $want")
+    fi
+  else
+    APPLIED+=("Night Shift override $want (schedule holds it $got)")
+  fi
+}
+
+# Record Night Shift's manual override before entering, so exiting restores it
+# rather than forcing it off — it has its own schedule we must not clobber.
+#
+# Deliberately the override and not the visible state: if a schedule is holding
+# Night Shift on while the override is off, saving the visible "on" would set
+# an override on exit that outlives the schedule window, leaving the screen
+# warm all night.
+nightshift_remember() {
+  local now
+  SAVED_NIGHTSHIFT=""
+  [[ "$DO_NIGHTSHIFT" == true ]] || return 0
+
+  now=$(nightshift_override || true)
+  case "$now" in
+    on) SAVED_NIGHTSHIFT="on" ;;
+    off) SAVED_NIGHTSHIFT="off" ;;
+  esac
+}
+
+nightshift_restore() {
+  local prev="$1"
+  [[ "$DO_NIGHTSHIFT" == true ]] || return 0
+
+  # No record (state lost, or entered with --no-nightshift): turning it off
+  # could clobber a schedule we never touched, so leave it alone.
+  if [[ -z "$prev" ]]; then
+    SKIPPED+=("Night Shift (no saved state — left as is)")
+    return 0
+  fi
+
+  nightshift_set "$prev" restore
+}
+
+# What the screen is doing: ON/OFF
+nightshift_status() {
+  [[ -x "$NSHIFT" ]] || return 1
+  "$NSHIFT" status 2>/dev/null | sed -n 's/^Night Shift: *//p' | tr -d '[:cntrl:]' | sed 's/\[[0-9;]*m//g'
+}
+
+# The manual override alone: on/off
+nightshift_override() {
+  [[ -x "$NSHIFT" ]] || return 1
+  "$NSHIFT" status 2>/dev/null | sed -n 's/^Override: *//p' | tr -d '[:cntrl:]' | sed 's/\[[0-9;]*m//g'
+}
+
+# Focus/DND has no supported CLI on modern macOS, so this runs a Shortcuts
+# shortcut the user creates once. See docs/cantsleep.md.
+focus_set() {
+  local want="$1" name
+  [[ "$DO_DND" == true ]] || return 0
+
+  if [[ "$want" == "on" ]]; then
+    name="$FOCUS_ON_SHORTCUT"
+  else
+    name="$FOCUS_OFF_SHORTCUT"
+  fi
+
+  if ! command -v shortcuts >/dev/null 2>&1; then
+    SKIPPED+=("Focus (shortcuts CLI not available)")
+    return 0
+  fi
+
+  if ! shortcuts list 2>/dev/null | grep -Fqx "$name"; then
+    SKIPPED+=("Focus (no shortcut named \"$name\" — see docs/cantsleep.md)")
+    return 0
+  fi
+
+  if shortcuts run "$name" >/dev/null 2>&1; then
+    APPLIED+=("Focus $want (via \"$name\")")
+  else
+    SKIPPED+=("Focus (shortcut \"$name\" failed)")
+  fi
+}
+
+brightness_available() {
+  [[ -f "$BRIGHTNESS_HELPER" ]] && command -v swift >/dev/null 2>&1
+}
+
+brightness_get() {
+  swift "$BRIGHTNESS_HELPER" get 2>/dev/null || true
+}
+
+# Dim, remembering the current level so `off` can put it back. Sets the global
+# SAVED_BRIGHTNESS rather than echoing it: a command substitution would run
+# this in a subshell and discard the APPLIED/SKIPPED updates.
+brightness_dim() {
+  local current
+  SAVED_BRIGHTNESS=""
+  [[ "$DO_BRIGHTNESS" == true ]] || return 0
+
+  if ! brightness_available; then
+    SKIPPED+=("Brightness (Swift or brightness-helper.swift missing)")
+    return 0
+  fi
+
+  current=$(brightness_get)
+  if [[ ! "$current" =~ ^[0-9]+$ ]]; then
+    SKIPPED+=("Brightness (could not read current level)")
+    return 0
+  fi
+
+  if swift "$BRIGHTNESS_HELPER" set "$DIM_TARGET" >/dev/null 2>&1; then
+    APPLIED+=("Brightness ${current}% → ${DIM_TARGET}%")
+    SAVED_BRIGHTNESS="$current"
+  else
+    SKIPPED+=("Brightness (could not set level)")
+  fi
+}
+
+brightness_restore() {
+  local prev="$1"
+  [[ "$DO_BRIGHTNESS" == true ]] || return 0
+
+  if [[ -z "$prev" ]]; then
+    SKIPPED+=("Brightness (no saved level to restore)")
+    return 0
+  fi
+
+  if ! brightness_available; then
+    SKIPPED+=("Brightness (Swift or brightness-helper.swift missing)")
+    return 0
+  fi
+
+  if swift "$BRIGHTNESS_HELPER" set "$prev" >/dev/null 2>&1; then
+    APPLIED+=("Brightness restored to ${prev}%")
+  else
+    SKIPPED+=("Brightness (could not restore level)")
+  fi
+}
+
+#######################################
+# Output
+#######################################
 
 # Get time-based message
 get_time_message() {
@@ -60,94 +313,217 @@ get_time_message() {
   fi
 }
 
+print_summary() {
+  local item
+  if [[ "$QUIET" == true ]]; then
+    return 0
+  fi
+
+  if [[ ${#APPLIED[@]} -gt 0 ]]; then
+    for item in "${APPLIED[@]}"; do
+      echo "  ${GREEN}✓${RESET} ${item}"
+    done
+  fi
+  if [[ ${#SKIPPED[@]} -gt 0 ]]; then
+    for item in "${SKIPPED[@]}"; do
+      echo "  ${YELLOW}—${RESET} ${item}"
+    done
+  fi
+}
+
 # Show help
 show_help() {
   cat <<EOF
-${GREEN}${SCRIPT_NAME}${RESET} - Toggle menu bar clock as a reminder to wind down
+${GREEN}${SCRIPT_NAME}${RESET} - Wind-down mode for macOS
 
 ${YELLOW}USAGE:${RESET}
-    ${SCRIPT_NAME} [OPTIONS]
+    ${SCRIPT_NAME} [COMMAND] [OPTIONS]
+
+${YELLOW}COMMANDS:${RESET}
+    on              Enter wind-down mode
+    off             Leave wind-down mode, restoring what was changed
+    toggle          Toggle wind-down mode (default if no command given)
+    status          Show current state without changing anything
 
 ${YELLOW}OPTIONS:${RESET}
-    --help      Show this help message
-    --status    Show current clock mode without toggling
-    --quiet     Toggle without messages
+    -h, --help          Show this help message
+    -q, --quiet         Suppress output messages
+    -s, --status        Show status (same as 'status' command)
+    --brightness PCT    Dim to PCT instead of ${DIM_TARGET}
+    --no-nightshift     Leave Night Shift alone
+    --no-dnd            Leave Focus alone
+    --no-brightness     Leave screen brightness alone
 
 ${YELLOW}DESCRIPTION:${RESET}
-    Toggles the macOS menu bar clock between analog and digital modes.
-    When switching to digital mode, displays a gentle reminder to rest.
+    Applies four wind-down effects as a single switch: an analog menu bar
+    clock, Night Shift, a Focus mode, and a dimmed screen. Leaving the mode
+    reverses each, restoring brightness to the level it had on entry.
+
+    Each effect is independent — if one is unavailable it is reported and
+    skipped, and the rest still apply.
+
+${YELLOW}ENVIRONMENT:${RESET}
+    CANTSLEEP_BRIGHTNESS    Dim target percent (default: 30)
+    CANTSLEEP_FOCUS_ON      Shortcut run on entry (default: Wind Down On)
+    CANTSLEEP_FOCUS_OFF     Shortcut run on exit (default: Wind Down Off)
+
+${YELLOW}SETUP:${RESET}
+    Focus requires two Shortcuts you create once; see docs/cantsleep.md.
 
 ${YELLOW}EXAMPLES:${RESET}
-    ${SCRIPT_NAME}              # Toggle clock mode
-    ${SCRIPT_NAME} --status     # Check current mode
-    ${SCRIPT_NAME} --quiet      # Toggle silently
+    ${SCRIPT_NAME}                      # Toggle wind-down mode
+    ${SCRIPT_NAME} on                   # Enter wind-down mode
+    ${SCRIPT_NAME} on --brightness 15   # Enter, dimming harder
+    ${SCRIPT_NAME} off                  # Leave, restoring brightness
+    ${SCRIPT_NAME} status               # Check state
 EOF
 }
 
 # Show current status
 show_status() {
-  local state
-  state=$(get_clock_state)
-  if [[ "$state" == "1" ]]; then
-    echo "Clock mode: ${GREEN}Analog${RESET}"
+  local ns prev
+
+  if state_is_on; then
+    echo "Wind-down: ${YELLOW}ON${RESET}"
   else
-    echo "Clock mode: ${BLUE}Digital${RESET}"
+    echo "Wind-down: ${BLUE}OFF${RESET}"
+  fi
+
+  if clock_is_analog; then
+    echo "Clock:     ${GREEN}Analog${RESET}"
+  else
+    echo "Clock:     ${BLUE}Digital${RESET}"
+  fi
+
+  ns=$(nightshift_status || true)
+  if [[ -n "$ns" ]]; then
+    echo "NightShift: ${ns}"
+  fi
+
+  if brightness_available; then
+    local cur
+    cur=$(brightness_get)
+    [[ -n "$cur" ]] && echo "Brightness: ${cur}%"
+  fi
+
+  prev=$(state_get prev_brightness)
+  [[ -n "$prev" ]] && echo "Restore to: ${prev}% brightness"
+
+  prev=$(state_get prev_nightshift)
+  [[ -n "$prev" ]] && echo "Restore to: Night Shift override ${prev}"
+
+  return 0
+}
+
+#######################################
+# Mode transitions
+#######################################
+
+wind_down_on() {
+  clock_set true
+  nightshift_remember
+  nightshift_set on
+  focus_set on
+  brightness_dim
+  state_write "$SAVED_BRIGHTNESS" "$SAVED_NIGHTSHIFT"
+
+  if [[ "$QUIET" != true ]]; then
+    echo ""
+    get_time_message
+    echo ""
+    print_summary
+    echo ""
+    echo "  ${YELLOW}Take deep breaths.${RESET}"
+    echo "  ${YELLOW}Remember: Your work will still be here tomorrow.${RESET}"
+    echo ""
   fi
 }
 
-# Main toggle function
-toggle_clock() {
-  local current_state
-  current_state=$(get_clock_state)
+wind_down_off() {
+  local prev_brightness prev_nightshift
+  prev_brightness=$(state_get prev_brightness)
+  prev_nightshift=$(state_get prev_nightshift)
 
-  if [[ "$current_state" == "1" ]]; then
-    # Switch to digital (wind down mode OFF)
-    defaults write "${CLOCK_DOMAIN}" IsAnalog -bool false
+  clock_set false
+  nightshift_restore "$prev_nightshift"
+  focus_set off
+  brightness_restore "$prev_brightness"
+  state_clear
 
-    if [[ "$QUIET" != true ]]; then
-      echo ""
-      echo "  ${GREEN}✓${RESET} Clock set to digital mode"
-      echo ""
-    fi
-  else
-    # Switch to analog (wind down mode ON)
-    defaults write "${CLOCK_DOMAIN}" IsAnalog -bool true
-
-    if [[ "$QUIET" != true ]]; then
-      echo ""
-      get_time_message
-      echo "  ${YELLOW}Take deep breaths.${RESET}"
-      echo "  ${YELLOW}Remember: Your work will still be here tomorrow.${RESET}"
-      echo ""
-    fi
+  if [[ "$QUIET" != true ]]; then
+    echo ""
+    print_summary
+    echo ""
   fi
-
-  # Restart SystemUIServer to apply changes
-  killall SystemUIServer 2>/dev/null || true
 }
 
-# Parse arguments
+#######################################
+# Entry point
+#######################################
+
 main() {
   check_platform
 
-  case "${1:-}" in
-    --help | -h)
-      show_help
-      exit 0
+  local cmd=""
+
+  while [[ $# -gt 0 ]]; do
+    case "$1" in
+      -h | --help)
+        show_help
+        exit 0
+        ;;
+      -q | --quiet)
+        QUIET=true
+        ;;
+      -s | --status)
+        cmd="status"
+        ;;
+      --brightness)
+        [[ $# -ge 2 ]] || error_exit "--brightness requires a value"
+        DIM_TARGET="$2"
+        shift
+        ;;
+      --no-nightshift)
+        DO_NIGHTSHIFT=false
+        ;;
+      --no-dnd)
+        DO_DND=false
+        ;;
+      --no-brightness)
+        DO_BRIGHTNESS=false
+        ;;
+      on | off | toggle | status)
+        cmd="$1"
+        ;;
+      *)
+        error_exit "Unknown option: $1. Use --help for usage information."
+        ;;
+    esac
+    shift
+  done
+
+  if [[ ! "$DIM_TARGET" =~ ^[0-9]+$ ]] || ((DIM_TARGET > 100)); then
+    error_exit "Brightness must be a whole number between 0 and 100 (got: $DIM_TARGET)"
+  fi
+
+  [[ -z "$cmd" ]] && cmd="toggle"
+
+  case "$cmd" in
+    on)
+      wind_down_on
       ;;
-    --status | -s)
+    off)
+      wind_down_off
+      ;;
+    toggle)
+      if state_is_on; then
+        wind_down_off
+      else
+        wind_down_on
+      fi
+      ;;
+    status)
       show_status
-      exit 0
-      ;;
-    --quiet | -q)
-      QUIET=true
-      toggle_clock
-      ;;
-    "")
-      toggle_clock
-      ;;
-    *)
-      error_exit "Unknown option: $1. Use --help for usage information."
       ;;
   esac
 }
