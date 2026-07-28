@@ -110,9 +110,12 @@ state_get() {
 #######################################
 
 # Menu bar clock: analog reads as "wind down", digital as normal.
+# ControlCenter draws the clock on Ventura and later; SystemUIServer only on
+# older releases. Restart both — killall on an absent process is harmless.
 clock_set() {
   local analog="$1"
   if defaults write "${CLOCK_DOMAIN}" IsAnalog -bool "$analog" 2>/dev/null; then
+    killall ControlCenter 2>/dev/null || true
     killall SystemUIServer 2>/dev/null || true
     if [[ "$analog" == true ]]; then
       APPLIED+=("Clock set to analog")

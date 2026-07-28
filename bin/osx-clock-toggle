@@ -2,50 +2,92 @@
 
 #######################################
 # Script Name: osx-clock-toggle
-# Description: Wind-down toggle. Flips the menu bar clock (delegated to
-#              cantsleep) and Night Shift (delegated to nshift) together.
-#              Thin wrapper: the real logic lives in those two scripts.
-# Usage: osx-clock-toggle [--help|--status|--quiet]
+# Description: Toggle the macOS menu bar clock between analog and digital.
+#              Clock only — the full wind-down switch lives in cantsleep.
+# Usage: osx-clock-toggle [--help|--status|--quiet|analog|digital]
 #######################################
 
 set -eu
 
-dir=$(unset CDPATH; cd -- "$(dirname -- "$0")" && pwd -P)
-cantsleep="$dir/cantsleep"
-nshift="$dir/nshift"
+CLOCK_DOMAIN="com.apple.menuextra.clock"
 
-case "${1:-}" in
-   -h | --help)
-      cat <<EOF
-osx-clock-toggle - wind-down toggle for the menu bar clock and Night Shift
+clock_is_analog() {
+   [ "$(defaults read "$CLOCK_DOMAIN" IsAnalog 2>/dev/null || echo 0)" = "1" ]
+}
+
+# Write IsAnalog and restart the menu bar so the change shows immediately.
+# ControlCenter draws the clock on Ventura and later; SystemUIServer only on
+# older releases. Restart both — killall on an absent process is harmless.
+clock_set() {
+   if ! defaults write "$CLOCK_DOMAIN" IsAnalog -bool "$1" 2>/dev/null; then
+      echo "Could not write $CLOCK_DOMAIN" >&2
+      exit 1
+   fi
+   killall ControlCenter 2>/dev/null || true
+   killall SystemUIServer 2>/dev/null || true
+
+   [ "$quiet" = true ] && return 0
+   if [ "$1" = true ]; then
+      echo "  Clock set to analog"
+   else
+      echo "  Clock set to digital"
+   fi
+}
+
+quiet=false
+cmd=""
+
+for arg in "$@"; do
+   case "$arg" in
+      -h | --help)
+         cat <<EOF
+osx-clock-toggle - toggle the macOS menu bar clock between analog and digital
 
 USAGE:
-    osx-clock-toggle [OPTIONS]
+    osx-clock-toggle [OPTIONS] [analog|digital]
 
 OPTIONS:
     -h, --help      Show this help message
-    -s, --status    Show clock and Night Shift status without changing anything
+    -s, --status    Show the current clock style without changing it
     -q, --quiet     Toggle without messages
 
 DESCRIPTION:
-    Toggles the macOS menu bar clock (delegated to cantsleep) and Night Shift
-    (delegated to nshift) in one step. The two toggle independently.
+    Flips com.apple.menuextra.clock IsAnalog and restarts the menu bar agent
+    so the change shows up. With no argument the style toggles; pass analog
+    or digital to set it explicitly.
+
+    This touches the clock and nothing else. For the full wind-down switch
+    (clock, Night Shift, Focus, brightness) use cantsleep.
 EOF
+         exit 0
+         ;;
+      -q | --quiet) quiet=true ;;
+      -s | --status) cmd="status" ;;
+      analog | digital | toggle) cmd="$arg" ;;
+      *)
+         echo "Unknown option: $arg. Use --help for usage information." >&2
+         exit 1
+         ;;
+   esac
+done
+
+[ -n "$cmd" ] || cmd="toggle"
+
+case "$cmd" in
+   status)
+      if clock_is_analog; then
+         echo "Clock: Analog"
+      else
+         echo "Clock: Digital"
+      fi
       ;;
-   -s | --status)
-      "$cantsleep" --status
-      "$nshift" status
-      ;;
-   -q | --quiet)
-      "$cantsleep" --quiet
-      "$nshift" -q toggle
-      ;;
-   "")
-      "$cantsleep"
-      "$nshift" toggle
-      ;;
-   *)
-      echo "Unknown option: $1. Use --help for usage information." >&2
-      exit 1
+   analog) clock_set true ;;
+   digital) clock_set false ;;
+   toggle)
+      if clock_is_analog; then
+         clock_set false
+      else
+         clock_set true
+      fi
       ;;
 esac
