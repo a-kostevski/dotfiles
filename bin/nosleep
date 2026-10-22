@@ -1,0 +1,105 @@
+#!/bin/sh
+
+#######################################
+# Script Name: nosleep
+# Description: Toggle an idle inhibitor on macOS. While on, the system and
+#              display stay awake and the screen never locks on idle.
+# Usage: nosleep [--help|--status|--quiet|on|off]
+#######################################
+
+set -eu
+
+PIDFILE="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/nosleep.pid"
+# Must match the command started in inhibit_on
+CAFFEINATE_CMD="caffeinate -dis"
+
+notify() {
+   osascript -e "display notification \"$1\" with title \"nosleep\"" 2>/dev/null || true
+   [ "$quiet" = true ] || echo "  $1"
+}
+
+# A stale pidfile or a recycled pid must not count as on, so check that the
+# process is still our caffeinate.
+inhibited() {
+   [ -f "$PIDFILE" ] || return 1
+   pid=$(cat "$PIDFILE")
+   [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null || return 1
+   [ "$(ps -o command= -p "$pid")" = "$CAFFEINATE_CMD" ]
+}
+
+# -d keeps the display awake, which also makes loginwindow skip the screen
+# saver and so the lock. -u alone does not reset the HID idle timer.
+inhibit_on() {
+   if inhibited; then
+      [ "$quiet" = true ] || echo "  Already inhibited"
+      return 0
+   fi
+   nohup caffeinate -dis </dev/null >/dev/null 2>&1 &
+   echo $! >"$PIDFILE"
+   notify "Idle sleep inhibited"
+}
+
+inhibit_off() {
+   if inhibited; then
+      kill "$pid"
+   fi
+   rm -f "$PIDFILE"
+   notify "Idle sleep resumed"
+}
+
+quiet=false
+cmd=""
+
+for arg in "$@"; do
+   case "$arg" in
+      -h | --help)
+         cat <<EOF
+nosleep - toggle a macOS idle inhibitor
+
+USAGE:
+    nosleep [OPTIONS] [on|off]
+
+OPTIONS:
+    -h, --help      Show this help message
+    -s, --status    Show whether idle sleep is inhibited
+    -q, --quiet     Toggle without terminal output (notification still shows)
+
+DESCRIPTION:
+    Runs a background "$CAFFEINATE_CMD" so the system and display stay awake
+    and the screen saver and lock never trigger on idle. With no argument the
+    state toggles; pass on or off to set it explicitly.
+
+    State is tracked in $PIDFILE.
+EOF
+         exit 0
+         ;;
+      -q | --quiet) quiet=true ;;
+      -s | --status) cmd="status" ;;
+      on | off | toggle) cmd="$arg" ;;
+      *)
+         echo "Unknown option: $arg. Use --help for usage information." >&2
+         exit 1
+         ;;
+   esac
+done
+
+[ -n "$cmd" ] || cmd="toggle"
+
+case "$cmd" in
+   status)
+      if inhibited; then
+         echo "nosleep: On (pid $pid)"
+      else
+         echo "nosleep: Off"
+      fi
+      ;;
+   on) inhibit_on ;;
+   off) inhibit_off ;;
+   toggle)
+      if inhibited; then
+         inhibit_off
+      else
+         inhibit_on
+      fi
+      ;;
+esac
