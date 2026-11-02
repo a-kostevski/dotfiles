@@ -283,6 +283,38 @@ link_configs() {
   done <<<"$links"
 
   dot_success "Configuration files linked"
+
+  refresh_bat_cache
+}
+
+# bat reads custom themes only from its binary cache. Rebuild it when a linked
+# theme is newer than the cache; otherwise every bat call warns "Unknown theme".
+refresh_bat_cache() {
+  local themes="$CONFIG_DEST/bat/themes"
+  [[ -d "$themes" ]] || return 0
+  command_exists bat || return 0
+
+  local cache theme stale=false
+  cache="$(bat --cache-dir 2>/dev/null)/themes.bin"
+  if [[ ! -f "$cache" ]]; then
+    stale=true
+  else
+    for theme in "$themes"/*.tmTheme; do
+      if [[ "$theme" -nt "$cache" ]]; then
+        stale=true
+        break
+      fi
+    done
+  fi
+  [[ "$stale" == "true" ]] || return 0
+
+  if [[ -n "${DRY_RUN:-}" ]]; then
+    echo "[DRY-RUN] bat cache --build --source $CONFIG_DEST/bat"
+  elif bat cache --build --source "$CONFIG_DEST/bat" >/dev/null 2>&1; then
+    dot_success "bat theme cache rebuilt"
+  else
+    dot_warning "bat theme cache build failed; run: bat cache --build"
+  fi
 }
 
 # Run explicitly requested system provisioning actions.

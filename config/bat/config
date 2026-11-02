@@ -1,1 +1,4 @@
---theme="Nord"
+# Tokyo Night Moon, matching kitty. themes/tokyonight_moon.tmTheme is copied
+# from folke/tokyonight.nvim extras/sublime (Apache-2.0). bat reads it from
+# its cache, which bootstrap/dotfiles sync rebuild when the theme changes.
+--theme="tokyonight_moon"
