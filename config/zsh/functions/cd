@@ -1,6 +1,0 @@
-cd() {
-   builtin cd "$@" || return 1
-   if command -v eza &>/dev/null; then
-      eza -al --group-directories-first --no-permissions --no-filesize --no-time --no-user --icons
-   fi
-}

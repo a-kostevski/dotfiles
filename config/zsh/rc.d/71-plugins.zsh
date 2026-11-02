@@ -112,3 +112,9 @@ _plug_load "zsh-users/zsh-autosuggestions"
 export ZSH_HIGHLIGHT_MAXLENGTH=200
 export ZSH_HIGHLIGHT_HIGHLIGHTERS=(main brackets pattern cursor)
 _plug_load "zsh-users/zsh-syntax-highlighting"
+
+
+if command_exists zoxide; then
+  export _ZO_DATA_DIR=$XDG_DATA_HOME/zoxide
+  eval "$(zoxide init zsh)"
+fi
