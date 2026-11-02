@@ -3,9 +3,9 @@
 #######################################
 # Script Name: neversleep
 # Description: Toggle persistent never-sleep on macOS. While on, the system
-#              never idle-sleeps on any power source; the display still
-#              sleeps and locks as usual (to keep the display awake, use
-#              nosleep).
+#              never sleeps on any power source, even with the lid closed;
+#              the display still sleeps and locks as usual (to keep the
+#              display awake, use nosleep).
 # Usage: neversleep [--help|--status|--quiet|on|off|toggle]
 #######################################
 
@@ -36,8 +36,18 @@ sleep_values() {
    '
 }
 
-# On only when every power source reports sleep 0.
+# 1 if pmset -g has a "SleepDisabled 1" line, else 0 (absent line included).
+# It is system-wide, so pmset -g custom does not list it.
+sleep_disabled() {
+   pmset -g | awk '
+      $1 == "SleepDisabled" && $2 == 1 { found = 1 }
+      END { print found ? 1 : 0 }
+   '
+}
+
+# On only when every power source reports sleep 0 and SleepDisabled is 1.
 never_sleep_on() {
+   [ "$(sleep_disabled)" = 1 ] || return 1
    echo "$1" | awk '$2 != 0 { off = 1 } END { exit off }'
 }
 
@@ -46,17 +56,19 @@ format_values() {
    echo "$1" | awk '{ printf "%s%s %s", (NR > 1 ? ", " : ""), $1, $2 }'
 }
 
-set_sleep() {
-   sudo pmset -a sleep "$1" || die "pmset failed (sudo refused?)"
+set_power() {
+   sudo pmset -a "$1" "$2" || die "pmset $1 $2 failed (sudo refused?)"
 }
 
 turn_on() {
-   set_sleep 0
-   say "Never-sleep on: the system will not idle-sleep"
+   set_power sleep 0
+   set_power disablesleep 1
+   say "Never-sleep on: the system will not sleep, even with the lid closed"
 }
 
 turn_off() {
-   set_sleep "$OFF_SLEEP_MINUTES"
+   set_power sleep "$OFF_SLEEP_MINUTES"
+   set_power disablesleep 0
    say "Never-sleep off: the system sleeps after ${OFF_SLEEP_MINUTES} min idle"
 }
 
@@ -76,8 +88,10 @@ OPTIONS:
 
 DESCRIPTION:
     on sets "pmset -a sleep 0" so the system never idle-sleeps, on battery
-    and AC alike; off restores a ${OFF_SLEEP_MINUTES}-minute sleep timer. The setting
-    survives reboot. Display sleep and the screen lock are not touched.
+    and AC alike, and "pmset -a disablesleep 1" so a closed lid doesn't
+    sleep it either. off restores a ${OFF_SLEEP_MINUTES}-minute sleep timer and sets
+    "disablesleep 0". The settings survive reboot. Display sleep and the
+    screen lock are not touched.
     With no argument the state toggles. Changing it needs sudo.
 
     For a temporary, display-awake inhibitor, use nosleep.
@@ -108,7 +122,7 @@ case "$cmd" in
       else
          state=Off
       fi
-      echo "Never-sleep: $state ($(format_values "$values"))"
+      echo "Never-sleep: $state ($(format_values "$values"), SleepDisabled $(sleep_disabled))"
       ;;
    on) turn_on ;;
    off) turn_off ;;
