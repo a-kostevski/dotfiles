@@ -5,9 +5,4 @@
 # most-used items first and keep the set small.
 
 [[ssh-keys]]
-item = "Router"
-vault = "mbpro-local"
-
-# Remaining keys in the vault.
-[[ssh-keys]]
 vault = "mbpro-local"
