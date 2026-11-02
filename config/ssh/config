@@ -1,13 +1,21 @@
 # SSH client configuration (linked from dotfiles: config/ssh/config).
 #
-# Machine-local host definitions live in ~/.ssh/config.local (untracked;
-# see config.local.example). ~/.ssh/1Password/config and the *.pub files
-# next to it are generated and owned by 1Password — never edit them.
+# Machine-local files (untracked, real files in ~/.ssh/):
+#   config.aliases — every Host alias (see config.aliases.example)
+#   config.local   — anything else machine-local (see config.local.example)
+# ~/.ssh/1Password/config and the *.pub files next to it are generated
+# and owned by 1Password — never edit them.
 #
-# Include order matters: the 1Password Match blocks must come first so
-# their per-host IdentitiesOnly/IdentityFile pairs win over anything in
-# config.local, and hosts in either file see the Host * fallback below.
+# Include order matters:
+#   1. config.aliases first: it sets HostName/User/Port before the
+#      1Password `Match Host <name> User <user>` blocks run (they test
+#      the HostName/User set so far, not the typed alias), so those
+#      blocks pick the right key.
+#   2. 1Password next, so its per-host IdentitiesOnly/IdentityFile pairs
+#      win over anything in config.local.
+#   3. All three files see the Host * fallback below.
 
+Include ~/.ssh/config.aliases
 Include ~/.ssh/1Password/config
 Include ~/.ssh/config.local
 
@@ -16,3 +24,19 @@ Include ~/.ssh/config.local
 # servers with a low MaxAuthTries.
 Host *
   IdentityAgent "~/Library/Group Containers/2BUA8C4S2C.com.1password/t/agent.sock"
+  # One reused connection per host for 10 min: instant reconnects, one
+  # 1Password approval. Socket lives directly in ~/.ssh because a missing
+  # ControlPath dir makes ssh exit. `ssh -O exit <host>` drops a stale one.
+  ControlMaster auto
+  ControlPath ~/.ssh/cm-%C
+  ControlPersist 10m
+  # Drop dead sessions (sleep, network switch) after ~90s instead of hanging.
+  ServerAliveInterval 30
+  ServerAliveCountMax 3
+  # Trust a host key on first connect; still hard-fail if a known one changes.
+  StrictHostKeyChecking accept-new
+
+# Remotes lack xterm-kitty terminfo. SetEnv TERM is sent with the pty
+# request, so the server needs no AcceptEnv; covers scp/rsync/git too.
+Match exec "test \"$TERM\" = xterm-kitty"
+  SetEnv TERM=xterm-256color

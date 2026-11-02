@@ -1,0 +1,28 @@
+# Host aliases. Copy to ~/.ssh/config.aliases.
+# The file is untracked and unlinked; the main config Includes it before
+# the 1Password-generated Match blocks.
+#
+# Two kinds of alias:
+#
+#   1Password-bookmarked host: set only HostName/User/Port. HostName and
+#   User must exactly match the bookmark (ssh://<User>@<HostName>), or no
+#   Match block fires. No IdentityFile/IdentitiesOnly: 1Password supplies
+#   both.
+#
+#   Local-key host (key file on disk, not in 1Password): pin it with
+#   IdentityFile + IdentitiesOnly yes, so the 1Password agent's key-flood
+#   doesn't trip a low MaxAuthTries. Keep HostName off any 1Password
+#   bookmark, or both keys get offered.
+#
+# Check with: ssh -G <alias> | grep -E '^(hostname|user|port|identityfile)'
+#
+# Host myserver
+#   HostName myserver.example.com
+#   User me
+#   Port 2222
+#
+# Host mybox
+#   HostName mybox.example.com
+#   User me
+#   IdentityFile ~/.ssh/id_ed25519
+#   IdentitiesOnly yes

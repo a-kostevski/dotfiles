@@ -42,9 +42,6 @@ alias publicip4="curl https://ipinfo.io/ip"
 alias publicip="publicip4"
 alias openports="lsof -i -P -n | grep LISTEN"
 
-# Remotes lack xterm-kitty terminfo; kitten ssh copies it over
-[[ $TERM == xterm-kitty ]] && command_exists kitten && alias ssh="kitten ssh"
-
 alias urlencode="python3 -c 'import sys, urllib.parse as parse; print(parse.quote_plus(sys.argv[1]));'"
 alias urldecode="python3 -c 'import sys, urllib.parse as parse; print(parse.unquote(sys.argv[1]));'"
 
