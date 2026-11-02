@@ -111,3 +111,8 @@ export VISUAL=$EDITOR
 if [[ -o interactive && ! -o login ]]; then
   source $ZDOTDIR/.zprofile
 fi
+
+# Unity CLI (installer-added; guarded so machines without it don't error)
+if [[ -r $HOME/.unity/env ]]; then
+  source $HOME/.unity/env
+fi
