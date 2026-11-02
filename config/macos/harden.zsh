@@ -10,7 +10,7 @@
 #   harden.zsh --restore <backup-dir> Revert a previous run from its backup
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.4.0"
+readonly SCRIPT_VERSION="1.5.0"
 readonly SCRIPT_DATE="2026-11-02"
 readonly MIN_MACOS_VERSION="10.15"
 readonly LOGIN_MESSAGE="Hej motherfucker"
@@ -18,8 +18,8 @@ readonly LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
 readonly LOG_FILE="$LOG_DIR/macos_hardening.log"
 readonly BACKUP_ROOT="$LOG_DIR/macos-hardening"
 # System sleep is allowed by default; bin/neversleep toggles never-sleep
-# (sleep 0) while the machine hosts services, and its off value must match
-# SLEEP_TIME. hibernatemode 3 (the laptop default) writes a hibernation
+# (sleep 0 plus disablesleep 1) while the machine hosts services, and its
+# OFF_SLEEP_MINUTES must equal SLEEP_TIME. hibernatemode 3 (the laptop default) writes a hibernation
 # image, so a dead battery does not lose the session and
 # destroyfvkeyonstandby has an image to protect.
 readonly SLEEP_TIME=30
@@ -256,10 +256,39 @@ configure_loginwindow() {
    execute_command "/usr/bin/sudo /usr/bin/defaults write /Library/Preferences/com.apple.loginwindow GuestEnabled -bool false" "Disabling guest account" || return 1
 }
 
+# True (0) when `pmset -g custom` text and `pmset -g` text together show
+# never-sleep: every power source has sleep 0 (at least one sleep line) and
+# SleepDisabled is 1 (an absent line counts as 0). Pure, for fixture tests.
+never_sleep_in() {
+   local custom="$1" global="$2" sleeps disabled
+   sleeps=$(print -r -- "$custom" | awk '
+      /^(Battery|AC|UPS) Power:/ { src = 1; next }
+      src && $1 == "sleep" && $2 ~ /^[0-9]+$/ { n++; if ($2 != 0) bad = 1 }
+      END { print (n > 0 && !bad) ? "yes" : "no" }
+   ')
+   disabled=$(print -r -- "$global" | awk '$1 == "SleepDisabled" && $2 ~ /^[0-9]+$/ {print $2; exit}')
+   [[ "$sleeps" == yes && "${disabled:-0}" == 1 ]]
+}
+
+# Reads the live settings; returns 1 if either read fails.
+never_sleep_active() {
+   local custom global
+   custom=$(/usr/bin/pmset -g custom 2>/dev/null) || return 1
+   global=$(/usr/bin/pmset -g 2>/dev/null) || return 1
+   never_sleep_in "$custom" "$global"
+}
+
 # Power management: sleep timers, hibernation mode, FileVault key eviction on
-# standby, and no wake-on-LAN. See the SLEEP_TIME note.
+# standby, and no wake-on-LAN. See the SLEEP_TIME note. Re-running while
+# never-sleep is on keeps it on: only the display timer is set.
 configure_power() {
-   execute_command "/usr/bin/sudo /usr/bin/pmset -a sleep $SLEEP_TIME displaysleep $DISPLAY_SLEEP_TIME" "Setting sleep timers" || return 1
+   if never_sleep_active; then
+      log_security "NOTE: never-sleep is on (bin/neversleep); keeping sleep 0 and disablesleep 1"
+      execute_command "/usr/bin/sudo /usr/bin/pmset -a displaysleep $DISPLAY_SLEEP_TIME" "Setting display sleep timer" || return 1
+   else
+      execute_command "/usr/bin/sudo /usr/bin/pmset -a sleep $SLEEP_TIME displaysleep $DISPLAY_SLEEP_TIME" "Setting sleep timers" || return 1
+      execute_command "/usr/bin/sudo /usr/bin/pmset -a disablesleep 0" "Allowing system sleep (disablesleep 0)" || return 1
+   fi
    execute_command "/usr/bin/sudo /usr/bin/pmset -a hibernatemode $HIBERNATE_MODE" "Setting hibernation mode $HIBERNATE_MODE" || return 1
    execute_command "/usr/bin/sudo /usr/bin/pmset -a destroyfvkeyonstandby 1" "Evicting FileVault key on standby" || return 1
    execute_command "/usr/bin/sudo /usr/bin/pmset -a womp 0" "Disabling wake on network access" || return 1
@@ -424,24 +453,28 @@ audit_power() {
 # Split from audit_power so the comparison can be checked against fixture
 # `pmset -g` text.
 audit_pmset_output() {
-   local pmset_output="$1" key expected actual
+   local pmset_output="$1" key expected actual sleep disabled
    local -A pmset_expected=(
-      sleep "$SLEEP_TIME"
       displaysleep "$DISPLAY_SLEEP_TIME"
       hibernatemode "$HIBERNATE_MODE"
       destroyfvkeyonstandby 1
       womp 0
    )
+   # Same parse as restore_pmset: keys may print capitalized and lines may
+   # carry annotations, so require a numeric second column.
+   sleep=$(print -r -- "$pmset_output" | awk 'tolower($1) == "sleep" && $2 ~ /^[0-9]+$/ {print $2; exit}')
+   disabled=$(print -r -- "$pmset_output" | awk 'tolower($1) == "sleepdisabled" && $2 ~ /^[0-9]+$/ {print $2; exit}')
+   # sleep 0 plus SleepDisabled 1 is the never-sleep state bin/neversleep sets
+   # on purpose; a half-on state is drift.
+   if [[ "$sleep" == 0 && "${disabled:-0}" == 1 ]]; then
+      log_security "AUDIT note:  never-sleep on (bin/neversleep: sleep 0, SleepDisabled 1); not counted as drift"
+   else
+      audit_check "pmset sleep" "$SLEEP_TIME" "${sleep:-(unset)}"
+      audit_check "pmset SleepDisabled" 0 "${disabled:-0}"
+   fi
    for key in "${(k)pmset_expected[@]}"; do
       expected="${pmset_expected[$key]}"
-      # Same parse as restore_pmset: keys may print capitalized and lines may
-      # carry annotations, so require a numeric second column.
       actual=$(print -r -- "$pmset_output" | awk -v k="$key" 'tolower($1) == k && $2 ~ /^[0-9]+$/ {print $2; exit}')
-      # sleep 0 is the never-sleep state bin/neversleep sets on purpose.
-      if [[ "$key" == sleep && "$actual" == 0 ]]; then
-         log_security "AUDIT note:  pmset sleep 0 — never-sleep on (bin/neversleep); not counted as drift"
-         continue
-      fi
       audit_check "pmset $key" "$expected" "${actual:-(unset)}"
    done
 }
@@ -648,6 +681,18 @@ restore_pmset() {
    done
 }
 
+# SleepDisabled is system-wide, so `pmset -g custom` doesn't record it; it is
+# read from the saved `pmset -g`.
+restore_sleep_disabled() {
+   local pmset_file="$1" value
+   value=$(awk 'tolower($1) == "sleepdisabled" && $2 ~ /^[01]$/ {print $2; exit}' "$pmset_file")
+   if [[ "$value" == <-> ]]; then
+      execute_command "/usr/bin/sudo /usr/bin/pmset -a disablesleep $value" "Restoring disablesleep=$value" || return 1
+   else
+      log_security "SleepDisabled not in backup; left unchanged"
+   fi
+}
+
 restore_hardening() {
    local backup_dir="$1"
    if [[ ! -d "$backup_dir" ]]; then
@@ -673,6 +718,9 @@ restore_hardening() {
       restore_pmset "$backup_dir/pmset_backup.txt" || return 1
    else
       log_security "No pmset backup; power settings left unchanged"
+   fi
+   if [[ -f "$backup_dir/pmset_backup.txt" ]]; then
+      restore_sleep_disabled "$backup_dir/pmset_backup.txt" || return 1
    fi
    restore_screensaver_idletime "$backup_dir" || return 1
 

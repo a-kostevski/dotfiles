@@ -15,6 +15,8 @@ hardening script forcing it permanently.
 | Off timer | 30 min, battery and AC alike |
 | Scope | System sleep only; display sleep and lock untouched |
 | Hardening default | Sleep allowed (30 min), not never-sleep |
+| disablesleep | Toggled with the timer: `on` sets `disablesleep 1` (lid-closed too), `off` sets `disablesleep 0` |
+| Re-harden | Re-running hardening while never-sleep is on keeps it on |
 
 ## Command: `bin/neversleep`
 
@@ -23,19 +25,27 @@ neversleep [on|off|toggle|status] [-q|--quiet] [-h|--help]
 ```
 
 - No command → `toggle`.
-- `on` → `sudo pmset -a sleep 0`
-- `off` → `sudo pmset -a sleep 30`
-- `status` → e.g. `Never-sleep: On (Battery 0, AC 0)`; read-only, no sudo.
+- `on` → `sudo pmset -a sleep 0`, then `sudo pmset -a disablesleep 1`
+  (two separate calls). Message: `Never-sleep on: the system will not sleep,
+  even with the lid closed`.
+- `off` → `sudo pmset -a sleep 30`, then `sudo pmset -a disablesleep 0`.
+  Message: `Never-sleep off: the system sleeps after 30 min idle`.
+- `status` → e.g. `Never-sleep: On (Battery 0, AC 0, SleepDisabled 1)`;
+  read-only, no sudo.
 - `-q` suppresses on/off/toggle output; `status` always prints; errors
   always go to stderr.
 - POSIX `sh`, `set -eu`, same layout as `bin/nosleep`.
 
 ### State
 
-- Read live from `pmset -g custom` each run; no state file.
+- Read live each run; no state file: `pmset -g custom` for `sleep`,
+  plain `pmset -g` for `SleepDisabled` (system-wide, so `custom` does not
+  list it).
 - On = every power source section (`Battery Power:`, `AC Power:`,
-  `UPS Power:`) reports `sleep 0`.
-- Any other mix (e.g. AC 0, Battery 30) = Off; `toggle` then turns it on.
+  `UPS Power:`) reports `sleep 0` AND `SleepDisabled 1`. An absent
+  `SleepDisabled` line counts as 0.
+- Anything else (e.g. AC 0 / Battery 30, or sleep 0 with SleepDisabled 0) =
+  Off; `toggle` then turns it on.
 
 ### Errors
 
@@ -47,25 +57,42 @@ neversleep [on|off|toggle|status] [-q|--quiet] [-h|--help]
 
 ## Hardening changes: `config/macos/harden.zsh`
 
-- `SLEEP_TIME=30` (was 0).
+- `SLEEP_TIME=30` (was 0). `SCRIPT_VERSION` 1.5.0.
 - `HIBERNATE_MODE=3` (was 0): laptop default; keeps the session if the
   battery dies while asleep, and gives `destroyfvkeyonstandby` an image to
   act on.
-- `audit_power`: `sleep 0` logs `AUDIT note: never-sleep on (neversleep)`
-  and does not count as drift. Any other non-30 value is drift.
+- `never_sleep_in <custom> <global>`: pure; true when every source has
+  `sleep 0` (at least one sleep line required) and `SleepDisabled` is 1.
+  `never_sleep_active` feeds it the live `pmset -g custom` / `pmset -g`
+  (returns 1 if either read fails).
+- `configure_power`: if never-sleep is active, log a NOTE and set only
+  `displaysleep`; otherwise set `sleep 30 displaysleep 20` and
+  `disablesleep 0`. Hibernatemode, destroyfvkeyonstandby and womp follow
+  either way.
+- `audit_pmset_output`: sleep 0 AND SleepDisabled 1 logs `AUDIT note:
+  never-sleep on` and is not drift. Otherwise `sleep` is checked against 30
+  and `SleepDisabled` against 0 (absent = 0), so a half-on state is drift.
+- Restore: `restore_sleep_disabled` re-applies `SleepDisabled` from the
+  saved `pmset -g` (`pmset_backup.txt`); `pmset -g custom` does not record
+  it. Absent in the backup → left unchanged.
 - Comments: drop the always-on rationale; point to `neversleep`.
-- `neversleep`'s off value (30) duplicates `SLEEP_TIME`; each file notes
-  the other.
+- `neversleep`'s `OFF_SLEEP_MINUTES` duplicates `SLEEP_TIME`; each file
+  notes the other.
 
 ## Testing
 
 - `make .lint-shell`, `sh -n bin/neversleep`, `zsh -n config/macos/harden.zsh`.
-- Stub `pmset` and `sudo` on `PATH` (no real power changes):
-  - on / off / toggle from each state
-  - status for all-0, all-30, mixed
-  - unreadable `pmset` output and failing `sudo` → exit 1
-- Sourced `harden.zsh` with stubbed `pmset -g`: `audit_power` with sleep 0
-  (note, no drift), 30 (ok), 10 (drift).
+- Stub `pmset` (`-g custom`, `-g`, `-a sleep`, `-a disablesleep`) and `sudo`
+  on `PATH` (no real power changes):
+  - status for 0/0+SD 1 (On), 0/0+SD 0, 30/30+SD 1, SD absent (all Off)
+  - on / off / toggle from each state, including half-on; exact call order
+  - `-q`, unreadable `pmset`, failing `sudo`, unknown arg, `--help`
+- Sourced `harden.zsh` with stubbed `log_security` / `execute_command`:
+  - `never_sleep_in`: on, one source 30, SD 0, SD absent, no sleep lines
+  - `audit_pmset_output`: (0, SD 1) note; (30, SD 0) ok; (30, SD 1) and
+    (0, SD 0) and (10, SD absent) drift
+  - `configure_power` with `never_sleep_active` true / false
+  - `restore_sleep_disabled` with and without a `SleepDisabled` line
 
 ## Out of scope
 
