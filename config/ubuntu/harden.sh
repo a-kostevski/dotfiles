@@ -11,8 +11,8 @@
 #   harden.sh --restore <backup-dir> Revert a previous run from its backup
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.0.0"
-readonly SCRIPT_DATE="2026-07-18"
+readonly SCRIPT_VERSION="1.1.0"
+readonly SCRIPT_DATE="2026-11-02"
 readonly LOGIN_MESSAGE="Hej motherfucker"
 readonly LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
 readonly LOG_FILE="$LOG_DIR/ubuntu_hardening.log"
@@ -55,6 +55,13 @@ readonly -a HARDENED_SERVICES=(
   smbd.service
   nmbd.service
   nfs-server.service
+)
+
+# Units configure_privacy disables; backed up alongside HARDENED_SERVICES so
+# --restore re-enables them, but not part of the inbound-service audit.
+readonly -a PRIVACY_UNITS=(
+  apport.service
+  motd-news.timer
 )
 
 # Ordered key=value list: generates the sysctl drop-in and drives the audit.
@@ -164,16 +171,97 @@ unit_state() {
   printf '%s' "${state:-not-found}"
 }
 
+unit_active() {
+  local state
+  state=$(systemctl is-active "$1" 2>/dev/null) || true
+  printf '%s' "${state:-unknown}"
+}
+
 sshd_available() {
   [[ -x /usr/sbin/sshd ]] || command -v sshd >/dev/null 2>&1
 }
 
+# sshd -t/-T abort on a missing privilege-separation directory. Under socket
+# activation (Ubuntu 22.10+) /run/sshd exists only while ssh.service runs.
+ensure_sshd_runtime_dir() {
+  [[ -d /run/sshd ]] || sudo install -d -m 0755 /run/sshd
+}
+
+# Effective sshd configuration for the invoking user, so Match blocks
+# (including this script's own) are evaluated.
+sshd_effective_config_for_user() {
+  sudo sshd -T -C "user=$HARDENING_USERNAME,host=localhost,addr=127.0.0.1" 2>/dev/null
+}
+
+# Every port sshd listens on. listenaddress lines carry the real port per
+# address; Port alone misses "ListenAddress host:port".
+sshd_ports() {
+  local config
+  config=$(sudo sshd -T 2>/dev/null) || return 1
+  printf '%s\n' "$config" \
+    | awk '$1 == "listenaddress" {n = split($2, a, ":"); print a[n]}' \
+    | sort -un
+}
+
+# Ubuntu names the unit ssh.service; sshd.service is only an alias while it
+# is enabled, which socket activation leaves it not.
+sshd_unit() {
+  local unit
+  for unit in ssh.service sshd.service; do
+    if [[ "$(unit_state "$unit")" != "not-found" ]]; then
+      printf '%s' "$unit"
+      return 0
+    fi
+  done
+  return 1
+}
+
+# try-reload-or-restart is a no-op for an inactive unit: under socket
+# activation each new connection starts a fresh sshd that reads the new
+# config, whereas a plain reload fails with "not active".
+reload_sshd() {
+  local unit
+  if ! unit=$(sshd_unit); then
+    log_security "ERROR: No ssh/sshd systemd unit found"
+    return 1
+  fi
+  execute_command "sudo systemctl try-reload-or-restart '$unit'" "Reloading sshd ($unit)"
+}
+
+# The invoking user's effective AuthorizedKeysFile paths, with %h/%u/%U/%%
+# expanded; relative entries are relative to the home directory.
+authorized_keys_files() {
+  local config entry uid
+  config=$(sshd_effective_config_for_user) || return 1
+  uid=$(id -u)
+  local -a entries=()
+  read -r -a entries <<<"$(printf '%s\n' "$config" \
+    | awk '$1 == "authorizedkeysfile" {$1 = ""; print; exit}')"
+  for entry in "${entries[@]}"; do
+    [[ "$entry" == none ]] && continue
+    entry=${entry//%%/$'\x01'}
+    entry=${entry//%h/$HOME}
+    entry=${entry//%u/$HARDENING_USERNAME}
+    entry=${entry//%U/$uid}
+    entry=${entry//$'\x01'/%}
+    [[ "$entry" == /* ]] || entry="$HOME/$entry"
+    printf '%s\n' "$entry"
+  done
+}
+
 # Password authentication is only turned off when a usable public key is
-# already authorized — the same lockout caution the macOS script applies by
-# never touching Remote Login.
+# already authorized in a file sshd actually reads — the same lockout caution
+# the macOS script applies by never touching Remote Login.
 ssh_keys_present() {
-  [[ -s "$HOME/.ssh/authorized_keys" ]] \
-    && grep -Eqv '^[[:space:]]*(#|$)' "$HOME/.ssh/authorized_keys"
+  local files file
+  files=$(authorized_keys_files) || return 1
+  while IFS= read -r file; do
+    [[ -n "$file" && -s "$file" ]] || continue
+    if grep -Eqv '^[[:space:]]*(#|$)' "$file"; then
+      return 0
+    fi
+  done <<<"$files"
+  return 1
 }
 
 sshd_dropin_content() {
@@ -189,8 +277,14 @@ X11Forwarding no
 ClientAliveInterval 300
 ClientAliveCountMax 2
 EOF
+  # Scoped to the account whose keys were verified: other accounts may
+  # still log in with passwords. A Match block runs to the end of its file,
+  # so it must stay last.
   if ssh_keys_present; then
-    printf '%s\n' "PasswordAuthentication no" "KbdInteractiveAuthentication no"
+    printf '%s\n' \
+      "Match User $HARDENING_USERNAME" \
+      "    PasswordAuthentication no" \
+      "    KbdInteractiveAuthentication no"
   fi
 }
 
@@ -207,6 +301,34 @@ APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 APT::Periodic::AutocleanInterval "7";
 EOF
+}
+
+# One value from a ufw KEY=value config file, quotes stripped.
+ufw_conf_value() {
+  local file="$1" key="$2"
+  [[ -r "$file" ]] || return 0
+  sed -n "s/^${key}=\"\{0,1\}\([A-Za-z]*\)\"\{0,1\}[[:space:]]*\$/\1/p" "$file" | head -n1
+}
+
+# Default policies and log level as `<incoming|outgoing|logging> <value>`
+# lines. Read from ufw's config files: `ufw status` prints none of them while
+# the firewall is inactive.
+ufw_policy_snapshot() {
+  local pair value policy
+  for pair in incoming:DEFAULT_INPUT_POLICY outgoing:DEFAULT_OUTPUT_POLICY; do
+    value=$(ufw_conf_value /etc/default/ufw "${pair#*:}")
+    case "$value" in
+      DROP) policy=deny ;;
+      ACCEPT) policy=allow ;;
+      REJECT) policy=reject ;;
+      *) continue ;;
+    esac
+    printf '%s %s\n' "${pair%%:*}" "$policy"
+  done
+  value=$(ufw_conf_value /etc/ufw/ufw.conf LOGLEVEL)
+  if [[ -n "$value" ]]; then
+    printf 'logging %s\n' "$value"
+  fi
 }
 
 # Back up the mutable state before changing it. The backup directory is owned
@@ -252,10 +374,16 @@ backup_settings() {
     return 1
   fi
   printf '%s\n' "$fw_state" >"$backup_dir/ufw_backup.txt"
+  ufw_policy_snapshot >"$backup_dir/ufw_policy.txt" || {
+    log_security "ERROR: Failed to back up ufw default policies"
+    return 1
+  }
 
+  # `<unit> <enablement> <active-state>`: restore needs both to put a unit
+  # back as it was (enabled units restart; running-but-static ones start).
   local unit
-  for unit in "${HARDENED_SERVICES[@]}"; do
-    printf '%s %s\n' "$unit" "$(unit_state "$unit")"
+  for unit in "${HARDENED_SERVICES[@]}" "${PRIVACY_UNITS[@]}"; do
+    printf '%s %s %s\n' "$unit" "$(unit_state "$unit")" "$(unit_active "$unit")"
   done >"$backup_dir/services_backup.txt"
 }
 
@@ -280,24 +408,46 @@ configure_updates() {
   write_root_file "$APT_AUTO_UPGRADES" "$(apt_auto_upgrades_content)" || return 1
 }
 
+# Open every port sshd listens on, so neither the current session nor the
+# next login is cut off. Rules that did not exist before are recorded in the
+# backup so --restore can delete exactly those.
+allow_ssh_ports() {
+  local ports port spec existing
+  ensure_sshd_runtime_dir || return 1
+  if ! ports=$(sshd_ports) || [[ -z "$ports" ]]; then
+    log_security "ERROR: Could not determine sshd listening ports; refusing to enable default-deny"
+    return 1
+  fi
+  existing=$(sudo ufw show added 2>/dev/null) || existing=""
+  while IFS= read -r port; do
+    if [[ "$port" == 22 ]] && sudo ufw app info OpenSSH >/dev/null 2>&1; then
+      spec=OpenSSH
+    else
+      spec="$port/tcp"
+    fi
+    if grep -qxF "ufw allow $spec" <<<"$existing"; then
+      log_security "Inbound SSH ($spec) already allowed"
+      continue
+    fi
+    execute_command "sudo ufw allow '$spec'" "Allowing inbound SSH ($spec)" || return 1
+    printf '%s\n' "$spec" >>"$LAST_BACKUP_DIR/ufw_added_rules.txt" || return 1
+  done <<<"$ports"
+}
+
 # Firewall: default-deny inbound with logging, like the macOS application
-# firewall plus stealth. SSH is allowed BEFORE enabling so a remote hardening
-# run can never sever its own session.
+# firewall plus stealth. SSH is allowed BEFORE the deny default lands — on an
+# already-active ufw that default applies immediately.
 configure_firewall() {
   if [[ ! -x /usr/sbin/ufw ]] && ! command -v ufw >/dev/null 2>&1; then
     log_security "ERROR: ufw is not installed (sudo apt-get install ufw)"
     return 1
   fi
+  if sshd_available; then
+    allow_ssh_ports || return 1
+  fi
   execute_command "sudo ufw default deny incoming" "Denying inbound traffic by default" || return 1
   execute_command "sudo ufw default allow outgoing" "Allowing outbound traffic by default" || return 1
   execute_command "sudo ufw logging on" "Enabling firewall logging" || return 1
-  if sshd_available; then
-    if sudo ufw app info OpenSSH >/dev/null 2>&1; then
-      execute_command "sudo ufw allow OpenSSH" "Allowing inbound SSH (OpenSSH profile)" || return 1
-    else
-      execute_command "sudo ufw allow 22/tcp" "Allowing inbound SSH (port 22)" || return 1
-    fi
-  fi
   execute_command "sudo ufw --force enable" "Enabling firewall" || return 1
 }
 
@@ -335,9 +485,10 @@ configure_sshd() {
     log_security "OpenSSH server not installed; skipping sshd hardening"
     return 0
   fi
+  ensure_sshd_runtime_dir || return 1
   log_security "Executing: Writing sshd hardening drop-in"
   if ssh_keys_present; then
-    log_security "Authorized keys found; disabling SSH password authentication"
+    log_security "Authorized keys found; disabling SSH password authentication for $HARDENING_USERNAME only"
   else
     log_security "No authorized keys found; leaving SSH password authentication unchanged"
   fi
@@ -348,7 +499,7 @@ configure_sshd() {
     return 1
   fi
   # reload re-reads the config without terminating established sessions.
-  execute_command "sudo systemctl reload ssh 2>/dev/null || sudo systemctl reload sshd" "Reloading sshd" || return 1
+  reload_sshd || return 1
 }
 
 # Kernel and network stack hardening
@@ -497,9 +648,12 @@ permitemptypasswords no
 maxauthtries 4
 x11forwarding no
 EOF
-  if ssh_keys_present; then
-    actual=$(printf '%s\n' "$effective" | awk '$1 == "passwordauthentication" {print $2; exit}')
-    audit_check "sshd passwordauthentication" no "${actual:-(unset)}"
+  # Password auth is disabled per user (Match block), so evaluate it as the
+  # invoking user would connect.
+  local user_effective
+  if ssh_keys_present && user_effective=$(sshd_effective_config_for_user); then
+    actual=$(printf '%s\n' "$user_effective" | awk '$1 == "passwordauthentication" {print $2; exit}')
+    audit_check "sshd passwordauthentication ($HARDENING_USERNAME)" no "${actual:-(unset)}"
   fi
 }
 
@@ -530,7 +684,9 @@ audit_privacy() {
       audit_check "$(basename "$file") $key" 0 0
     else
       local current
-      current=$(grep "^${key}=" "$file" | head -n1)
+      # grep exits 1 for a missing key; under pipefail + errexit that would
+      # kill the audit, so treat it as unset.
+      current=$(grep "^${key}=" "$file" | head -n1) || current=""
       audit_check "$(basename "$file") $key" 0 "${current:-(unset)}"
     fi
   done
@@ -581,26 +737,57 @@ restore_files() {
 }
 
 restore_firewall() {
-  local fw_file="$1"
-  # Rules added by ufw are not reverted individually; only the states this
-  # script flipped (enablement, logging) are restored.
+  local backup_dir="$1"
+  local fw_file="$backup_dir/ufw_backup.txt"
+  local policy_file="$backup_dir/ufw_policy.txt"
+  local rules_file="$backup_dir/ufw_added_rules.txt"
+  local spec what value
+
+  # Policies before rule removal: if incoming was allowed before, SSH is
+  # reachable again before its explicit rule disappears.
+  if [[ -f "$policy_file" ]]; then
+    while read -r what value; do
+      case "$what" in
+        incoming | outgoing)
+          execute_command "sudo ufw default '$value' '$what'" "Restoring ufw default $what policy ($value)" || return 1
+          ;;
+        logging)
+          execute_command "sudo ufw logging '$value'" "Restoring ufw logging ($value)" || return 1
+          ;;
+      esac
+    done <"$policy_file"
+  else
+    # Pre-1.1 backups: only the logging state shown by an active ufw.
+    log_security "No ufw policy backup (pre-1.1 backup?); default policies left unchanged"
+    if grep -q "Logging: off" "$fw_file"; then
+      execute_command "sudo ufw logging off" "Restoring firewall logging (off)" || return 1
+    fi
+  fi
+
+  # Only the SSH rules this run added; pre-existing rules stay.
+  if [[ -f "$rules_file" ]]; then
+    while IFS= read -r spec; do
+      [[ -n "$spec" ]] || continue
+      execute_command "sudo ufw delete allow '$spec'" "Removing SSH rule added by hardening ($spec)" || return 1
+    done <"$rules_file"
+  fi
+
   if grep -q "Status: inactive" "$fw_file"; then
     execute_command "sudo ufw --force disable" "Restoring firewall state (inactive)" || return 1
-    return 0
-  fi
-  if grep -q "Logging: off" "$fw_file"; then
-    execute_command "sudo ufw logging off" "Restoring firewall logging (off)" || return 1
   fi
 }
 
 restore_services() {
-  local services_file="$1" unit state
-  while read -r unit state; do
+  local services_file="$1" unit state active
+  # Pre-1.1 backups have no active-state column; $active is then empty.
+  while read -r unit state active; do
     [[ -z "$unit" ]] && continue
     if [[ "$state" == "enabled" ]]; then
-      execute_command "sudo systemctl enable '$unit'" "Re-enabling service: $unit" || return 1
+      execute_command "sudo systemctl enable --now '$unit'" "Re-enabling service: $unit" || return 1
+    elif [[ "$active" == "active" ]]; then
+      execute_command "sudo systemctl start '$unit'" "Restarting service: $unit (was running while '$state')" || return 1
     else
-      log_security "Service $unit was '$state' before hardening; leaving disabled"
+      log_security "Service $unit was '$state' before hardening; leaving as is"
     fi
   done <"$services_file"
 }
@@ -615,7 +802,7 @@ restore_hardening() {
 
   restore_files "$backup_dir" || return 1
   if [[ -f "$backup_dir/ufw_backup.txt" ]]; then
-    restore_firewall "$backup_dir/ufw_backup.txt" || return 1
+    restore_firewall "$backup_dir" || return 1
   else
     log_security "No firewall backup; firewall left unchanged"
   fi
@@ -626,8 +813,9 @@ restore_hardening() {
   fi
 
   if sshd_available && [[ -f /etc/ssh/sshd_config ]]; then
+    ensure_sshd_runtime_dir || return 1
     if sudo sshd -t; then
-      execute_command "sudo systemctl reload ssh 2>/dev/null || sudo systemctl reload sshd" "Reloading sshd" || return 1
+      reload_sshd || return 1
     else
       log_security "WARNING: restored sshd configuration failed validation; not reloading"
     fi

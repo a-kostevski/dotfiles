@@ -51,7 +51,9 @@ if command_exists op; then
   local op_bin="$(command -v op)"
   if [[ ! -f "$op_cache" ]] || [[ "$op_bin" -nt "$op_cache" ]]; then
     mkdir -p "${op_cache:h}"
-    op completion zsh > "$op_cache" 2>/dev/null || : > "$op_cache"
+    # No cache on failure: an empty file newer than op would disable
+    # completion until the next op update; the next shell retries instead.
+    op completion zsh > "$op_cache" 2>/dev/null || rm -f "$op_cache"
   fi
   if [[ -s "$op_cache" ]]; then
     source "$op_cache"
@@ -59,19 +61,12 @@ if command_exists op; then
   fi
   export OP_BIOMETRIC_UNLOCK_ENABLED=1
 
-  # Shell plugin aliases written by `op plugin init` (e.g. gh via op)
+  # Shell plugin aliases (gh, cargo, ...) written by `op plugin init <tool>`,
+  # run once per machine. Only initialized plugins get an alias: `op plugin
+  # run` on an unconfigured plugin opens a 1Password item picker.
   if [[ -f "$XDG_CONFIG_HOME/op/plugins.sh" ]]; then
     source "$XDG_CONFIG_HOME/op/plugins.sh"
   fi
-
-  # Declared op shell plugins: wrap installed tools so credentials come from
-  # 1Password (`op plugin init <name>` once per machine binds the item;
-  # unconfigured plugins pass commands through untouched)
-  local -a op_plugins=(gh cargo)
-  local op_plugin
-  for op_plugin in $op_plugins; do
-    command_exists "$op_plugin" && alias "$op_plugin"="op plugin run -- $op_plugin"
-  done
 
   # Set SSH_AUTH_SOCK for 1Password SSH agent (macOS only)
   local op_sock="$(op_ssh_agent_sock)"

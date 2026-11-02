@@ -9,7 +9,13 @@
 
 set -eu
 
-PIDFILE="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/nosleep.pid"
+# Ask the OS for the per-user temp dir instead of reading the environment:
+# XDG_RUNTIME_DIR comes from zshenv only, so a launcher running this through
+# /bin/sh would otherwise track a different pidfile and start a second
+# caffeinate.
+runtime_dir=$(getconf DARWIN_USER_TEMP_DIR 2>/dev/null) || runtime_dir=""
+[ -n "$runtime_dir" ] || runtime_dir="${TMPDIR:-/tmp}"
+PIDFILE="${runtime_dir%/}/nosleep.pid"
 # Must match the command started in inhibit_on
 CAFFEINATE_CMD="caffeinate -dis"
 

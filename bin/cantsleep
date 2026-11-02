@@ -423,12 +423,22 @@ show_status() {
 #######################################
 
 wind_down_on() {
+  # Re-entering while already on must keep the pre-wind-down values: the
+  # live ones are now the dimmed level and the forced Night Shift override.
+  local kept_brightness="" kept_nightshift=""
+  if state_is_on; then
+    kept_brightness=$(state_get prev_brightness)
+    kept_nightshift=$(state_get prev_nightshift)
+  fi
+
   clock_set true
   nightshift_remember
   nightshift_set on
   focus_set on
   brightness_dim
-  state_write "$SAVED_BRIGHTNESS" "$SAVED_NIGHTSHIFT"
+  # An effect skipped on the first entry has no kept value, and its live
+  # value is still the original, so the fresh reading is correct there.
+  state_write "${kept_brightness:-$SAVED_BRIGHTNESS}" "${kept_nightshift:-$SAVED_NIGHTSHIFT}"
 
   if [[ "$QUIET" != true ]]; then
     echo ""

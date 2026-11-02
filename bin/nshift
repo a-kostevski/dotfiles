@@ -300,14 +300,21 @@ main() {
   # Default to toggle
   [[ -z "$cmd" ]] && cmd="toggle"
 
+  # Helper output is assigned before use throughout: errexit ignores a failed
+  # command substitution used as an argument, so `report_result on
+  # "$(run_helper on)"` would exit 0 when the helper fails.
   case "$cmd" in
     on)
       cancel_timer
-      report_result on "$(run_helper on)"
+      local got
+      got=$(run_helper on)
+      report_result on "$got"
       ;;
     off)
       cancel_timer
-      report_result off "$(run_helper off)"
+      local got
+      got=$(run_helper off)
+      report_result off "$got"
       ;;
     toggle)
       cancel_timer
@@ -325,7 +332,9 @@ main() {
       ;;
     temp|temperature)
       if [[ ${#args[@]} -eq 0 ]]; then
-        echo "Temperature: $(run_helper temp)%"
+        local temp
+        temp=$(run_helper temp)
+        echo "Temperature: ${temp}%"
       else
         set_temperature "${args[1]}"
       fi

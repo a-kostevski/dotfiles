@@ -10,16 +10,17 @@
 #   harden.zsh --restore <backup-dir> Revert a previous run from its backup
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.3.0"
-readonly SCRIPT_DATE="2026-07-18"
+readonly SCRIPT_VERSION="1.4.0"
+readonly SCRIPT_DATE="2026-11-02"
 readonly MIN_MACOS_VERSION="10.15"
 readonly LOGIN_MESSAGE="Hej motherfucker"
 readonly LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
 readonly LOG_FILE="$LOG_DIR/macos_hardening.log"
 readonly BACKUP_ROOT="$LOG_DIR/macos-hardening"
-# This machine deliberately never system-sleeps (it hosts local services);
-# the security compensations are the immediate screen lock, the screen-saver
-# idle timer below, and destroyfvkeyonstandby for the rare standby path.
+# This machine deliberately never system-sleeps (it hosts local services),
+# on battery as well as AC (pmset -a). hibernatemode 0 writes no hibernation
+# image, so destroyfvkeyonstandby has nothing to protect here; the real
+# compensations are the immediate screen lock and the screen-saver idle timer.
 readonly SLEEP_TIME=0
 readonly DISPLAY_SLEEP_TIME=20
 readonly HIBERNATE_MODE=0
@@ -83,20 +84,34 @@ check_compatibility() {
 }
 
 # Export one preference domain, or record its absence with a .missing marker
-# so restore deletes the domain rather than importing an empty plist.
+# so restore deletes the domain rather than importing an empty plist. A failed
+# export (e.g. sudo denied) is an error, never absence: restore would
+# otherwise delete a domain that existed.
 backup_domain() {
    local use_sudo="$1" domain="$2" dest="$3"
    local -a runner=()
    if [[ "$use_sudo" == sudo ]]; then
       runner=(/usr/bin/sudo)
    fi
+   if ! "${runner[@]}" /usr/bin/defaults export "$domain" - >"$dest" 2>/dev/null; then
+      rm -f "$dest"
+      log_security "ERROR: Failed to back up preference domain $domain"
+      return 1
+   fi
    # defaults export succeeds for a nonexistent domain, emitting an empty
    # dict, so absence must be detected from the exported content.
-   if ! "${runner[@]}" /usr/bin/defaults export "$domain" - >"$dest" 2>/dev/null \
-      || ! grep -q "<key>" "$dest"; then
+   if ! grep -q "<key>" "$dest"; then
       rm -f "$dest"
       : >"${dest}.missing"
    fi
+}
+
+# socketfilterfw on current macOS (verified on 26) no longer accepts the
+# logging flags; the firewall logs to the unified log unconditionally.
+firewall_supports_logging() {
+   local usage
+   usage=$(/usr/libexec/ApplicationFirewall/socketfilterfw -h 2>&1) || true
+   [[ "$usage" == *--setloggingmode* ]]
 }
 
 # Back up the mutable state before changing it. The backup directory is owned
@@ -125,23 +140,28 @@ backup_settings() {
       log_security "ERROR: Failed to back up user defaults"
       return 1
    fi
-   if ! pmset -g >"$backup_dir/pmset_backup.txt"; then
+   # pmset -g shows only the active power source; -g custom lists every
+   # source separately and is what restore uses.
+   if ! pmset -g >"$backup_dir/pmset_backup.txt" \
+      || ! pmset -g custom >"$backup_dir/pmset_custom_backup.txt"; then
       log_security "ERROR: Failed to back up power-management settings"
       return 1
    fi
 
    local domain
    for domain in "${SYSTEM_PREF_DOMAINS[@]}"; do
-      backup_domain sudo "$domain" "$backup_dir/${domain:t}.plist"
+      backup_domain sudo "$domain" "$backup_dir/${domain:t}.plist" || return 1
    done
    for domain in "${USER_PREF_DOMAINS[@]}"; do
-      backup_domain nosudo "$domain" "$backup_dir/${domain:t}.plist"
+      backup_domain nosudo "$domain" "$backup_dir/${domain:t}.plist" || return 1
    done
 
    if ! {
       /usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --getglobalstate
       /usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --getstealthmode
-      /usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --getloggingmode
+      if firewall_supports_logging; then
+         /usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --getloggingmode
+      fi
       /usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --getallowsigned
    } >"$backup_dir/firewall_backup.txt" 2>&1; then
       log_security "ERROR: Failed to back up firewall state"
@@ -206,8 +226,12 @@ configure_firewall() {
    # is the supported interface for the application firewall's main switch.
    execute_command "/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate on" "Enabling firewall" || return 1
    execute_command "/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setstealthmode on" "Enabling stealth mode" || return 1
-   execute_command "/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setloggingmode on" "Enabling firewall logging" || return 1
-   execute_command "/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setloggingopt detail" "Setting detailed logging" || return 1
+   if firewall_supports_logging; then
+      execute_command "/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setloggingmode on" "Enabling firewall logging" || return 1
+      execute_command "/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setloggingopt detail" "Setting detailed logging" || return 1
+   else
+      log_security "Firewall logging flags not supported on this macOS; skipping"
+   fi
    # Signed software (built-in and downloaded) must not punch inbound holes
    # automatically; every allowance should be an explicit user decision.
    execute_command "/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setallowsigned off" "Disabling auto-allow for built-in signed software" || return 1
@@ -231,11 +255,12 @@ configure_loginwindow() {
    execute_command "/usr/bin/sudo /usr/bin/defaults write /Library/Preferences/com.apple.loginwindow GuestEnabled -bool false" "Disabling guest account" || return 1
 }
 
-# Power management: sleep timers, secure hibernation (memory is written to
-# disk and the FileVault key is evicted on standby), and no wake-on-LAN.
+# Power management: sleep timers, hibernation mode, FileVault key eviction on
+# standby, and no wake-on-LAN. See the SLEEP_TIME note for the always-on
+# trade-off.
 configure_power() {
    execute_command "/usr/bin/sudo /usr/bin/pmset -a sleep $SLEEP_TIME displaysleep $DISPLAY_SLEEP_TIME" "Setting sleep timers" || return 1
-   execute_command "/usr/bin/sudo /usr/bin/pmset -a hibernatemode $HIBERNATE_MODE" "Enabling secure hibernation" || return 1
+   execute_command "/usr/bin/sudo /usr/bin/pmset -a hibernatemode $HIBERNATE_MODE" "Setting hibernation mode $HIBERNATE_MODE" || return 1
    execute_command "/usr/bin/sudo /usr/bin/pmset -a destroyfvkeyonstandby 1" "Evicting FileVault key on standby" || return 1
    execute_command "/usr/bin/sudo /usr/bin/pmset -a womp 0" "Disabling wake on network access" || return 1
 }
@@ -524,7 +549,9 @@ restore_firewall() {
       state=off
    fi
    execute_command "/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setglobalstate $state" "Restoring firewall state ($state)" || return 1
-   if grep -q "Stealth mode disabled" "$fw_file"; then
+   # Older releases print "Stealth mode disabled"; macOS 26 prints
+   # "Firewall stealth mode is off".
+   if grep -Eq "Stealth mode disabled|stealth mode is off" "$fw_file"; then
       execute_command "/usr/bin/sudo /usr/libexec/ApplicationFirewall/socketfilterfw --setstealthmode off" "Restoring stealth mode (off)" || return 1
    fi
    if grep -q "Log mode is off" "$fw_file"; then
@@ -571,8 +598,30 @@ restore_services() {
    done
 }
 
+# Restore each power source (battery, AC, UPS) through its own pmset flag
+# from a `pmset -g custom` backup, so per-source values stay distinct.
+restore_pmset_custom() {
+   local custom_file="$1" flag key value restored=0
+   while read -r flag key value; do
+      execute_command "/usr/bin/sudo /usr/bin/pmset $flag $key $value" "Restoring pmset $flag $key=$value" || return 1
+      restored=$((restored + 1))
+   done < <(awk -v keys="${HARDENED_PMSET_KEYS[*]}" '
+      BEGIN { n = split(keys, k, " "); for (i = 1; i <= n; i++) want[k[i]] = 1 }
+      /^Battery Power:/ { flag = "-b"; next }
+      /^AC Power:/ { flag = "-c"; next }
+      /^UPS Power:/ { flag = "-u"; next }
+      flag != "" && (tolower($1) in want) && $2 ~ /^[0-9]+$/ { print flag, tolower($1), $2 }
+   ' "$custom_file")
+   if ((restored == 0)); then
+      log_security "No hardened pmset keys found in $custom_file; power settings left unchanged"
+   fi
+}
+
+# Legacy (pre-1.4) backups hold only `pmset -g`, the active source's values;
+# they are applied to all sources because nothing better is recorded.
 restore_pmset() {
    local pmset_file="$1" key value
+   log_security "NOTE: pre-1.4 backup — pmset values from the active power source are applied to all sources"
    for key in "${HARDENED_PMSET_KEYS[@]}"; do
       # pmset -g prints some keys capitalized (DestroyFVKeyOnStandby), may
       # append annotations after the value, and has multi-word lines whose
@@ -606,7 +655,9 @@ restore_hardening() {
    else
       log_security "No service-state backup (pre-1.2 backup?); services left unchanged"
    fi
-   if [[ -f "$backup_dir/pmset_backup.txt" ]]; then
+   if [[ -f "$backup_dir/pmset_custom_backup.txt" ]]; then
+      restore_pmset_custom "$backup_dir/pmset_custom_backup.txt" || return 1
+   elif [[ -f "$backup_dir/pmset_backup.txt" ]]; then
       restore_pmset "$backup_dir/pmset_backup.txt" || return 1
    else
       log_security "No pmset backup; power settings left unchanged"
