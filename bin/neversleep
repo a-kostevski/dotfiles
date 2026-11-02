@@ -1,0 +1,122 @@
+#!/bin/sh
+
+#######################################
+# Script Name: neversleep
+# Description: Toggle persistent never-sleep on macOS. While on, the system
+#              never idle-sleeps on any power source; the display still
+#              sleeps and locks as usual (to keep the display awake, use
+#              nosleep).
+# Usage: neversleep [--help|--status|--quiet|on|off|toggle]
+#######################################
+
+set -eu
+
+# Must match SLEEP_TIME in config/macos/harden.zsh, the hardened default.
+OFF_SLEEP_MINUTES=30
+
+quiet=false
+cmd=""
+
+die() {
+   echo "neversleep: $1" >&2
+   exit 1
+}
+
+say() {
+   [ "$quiet" = true ] || echo "  $1"
+}
+
+# One "<source> <minutes>" line per power source, e.g. "Battery 0".
+sleep_values() {
+   pmset -g custom | awk '
+      /^Battery Power:/ { src = "Battery"; next }
+      /^AC Power:/ { src = "AC"; next }
+      /^UPS Power:/ { src = "UPS"; next }
+      src != "" && $1 == "sleep" && $2 ~ /^[0-9]+$/ { print src, $2 }
+   '
+}
+
+# On only when every power source reports sleep 0.
+never_sleep_on() {
+   echo "$1" | awk '$2 != 0 { off = 1 } END { exit off }'
+}
+
+# "Battery 0, AC 0"
+format_values() {
+   echo "$1" | awk '{ printf "%s%s %s", (NR > 1 ? ", " : ""), $1, $2 }'
+}
+
+set_sleep() {
+   sudo pmset -a sleep "$1" || die "pmset failed (sudo refused?)"
+}
+
+turn_on() {
+   set_sleep 0
+   say "Never-sleep on: the system will not idle-sleep"
+}
+
+turn_off() {
+   set_sleep "$OFF_SLEEP_MINUTES"
+   say "Never-sleep off: the system sleeps after ${OFF_SLEEP_MINUTES} min idle"
+}
+
+for arg in "$@"; do
+   case "$arg" in
+      -h | --help)
+         cat <<EOF
+neversleep - toggle persistent never-sleep on macOS
+
+USAGE:
+    neversleep [OPTIONS] [on|off|toggle|status]
+
+OPTIONS:
+    -h, --help      Show this help message
+    -s, --status    Show whether never-sleep is on
+    -q, --quiet     Change state without terminal output
+
+DESCRIPTION:
+    on sets "pmset -a sleep 0" so the system never idle-sleeps, on battery
+    and AC alike; off restores a ${OFF_SLEEP_MINUTES}-minute sleep timer. The setting
+    survives reboot. Display sleep and the screen lock are not touched.
+    With no argument the state toggles. Changing it needs sudo.
+
+    For a temporary, display-awake inhibitor, use nosleep.
+EOF
+         exit 0
+         ;;
+      -q | --quiet) quiet=true ;;
+      -s | --status) cmd="status" ;;
+      on | off | toggle | status) cmd="$arg" ;;
+      *)
+         die "unknown option: $arg. Use --help for usage information."
+         ;;
+   esac
+done
+
+[ -n "$cmd" ] || cmd="toggle"
+
+[ "$(uname -s)" = Darwin ] || die "macOS only"
+command -v pmset >/dev/null 2>&1 || die "pmset not found"
+
+values=$(sleep_values)
+[ -n "$values" ] || die "could not read sleep settings from pmset -g custom"
+
+case "$cmd" in
+   status)
+      if never_sleep_on "$values"; then
+         state=On
+      else
+         state=Off
+      fi
+      echo "Never-sleep: $state ($(format_values "$values"))"
+      ;;
+   on) turn_on ;;
+   off) turn_off ;;
+   toggle)
+      if never_sleep_on "$values"; then
+         turn_off
+      else
+         turn_on
+      fi
+      ;;
+esac
