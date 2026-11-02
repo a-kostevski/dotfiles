@@ -12,6 +12,24 @@ _lazy_load_cmd() {
 
 ## fzf - load immediately as it's frequently used
 if command_exists fzf; then
+  # Layout and colors live in config/fzf/fzfrc
+  if [[ -r "$XDG_CONFIG_HOME/fzf/fzfrc" ]]; then
+    export FZF_DEFAULT_OPTS_FILE="$XDG_CONFIG_HOME/fzf/fzfrc"
+  fi
+  # fd honours .gitignore (build output, venvs); fzf's built-in walker doesn't
+  if command_exists fd; then
+    export FZF_DEFAULT_COMMAND='fd --type f --hidden --follow --exclude .git'
+    export FZF_CTRL_T_COMMAND='fd --hidden --follow --exclude .git'
+    export FZF_ALT_C_COMMAND='fd --type d --hidden --follow --exclude .git'
+    # Used by ** completion
+    _fzf_compgen_path() { fd --hidden --follow --exclude .git . "$1" }
+    _fzf_compgen_dir() { fd --type d --hidden --follow --exclude .git . "$1" }
+  fi
+  if command_exists fzf-preview; then
+    export FZF_CTRL_T_OPTS="--preview 'fzf-preview {}'"
+    export FZF_ALT_C_OPTS="--preview 'fzf-preview {}'"
+  fi
+
   # Cache the init script for faster startup (mirrors op_completion caching)
   local fzf_cache="$XDG_CACHE_HOME/zsh/fzf_init"
   local fzf_bin="$(command -v fzf)"

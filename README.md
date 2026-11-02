@@ -84,7 +84,7 @@ Essential configs only - perfect for servers or minimal setups:
 Common development setup:
 - Everything from Minimal
 - Neovim with full plugin ecosystem
-- bat, ripgrep, and Python environment configuration
+- bat, ripgrep, fzf, and Python environment configuration
 
 ### Full
 Complete development environment:

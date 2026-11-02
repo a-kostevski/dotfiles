@@ -1,0 +1,36 @@
+#!/bin/sh
+
+#######################################
+# Script Name: fzf-preview
+# Description: Preview a path for fzf: a directory tree or file contents,
+#              using eza/bat when installed and ls/head otherwise.
+# Usage: fzf-preview <path>
+#######################################
+
+set -eu
+
+if [ $# -ne 1 ]; then
+   echo "usage: fzf-preview <path>" >&2
+   exit 2
+fi
+
+target=$1
+
+has() {
+   command -v "$1" >/dev/null 2>&1
+}
+
+if [ -d "$target" ]; then
+   if has eza; then
+      eza --tree --level=2 --color=always --icons=always \
+         --group-directories-first -- "$target" | head -n 200
+   else
+      ls -la -- "$target"
+   fi
+elif [ -f "$target" ]; then
+   if has bat; then
+      bat --color=always --style=numbers --line-range=:500 -- "$target"
+   else
+      head -n 500 -- "$target"
+   fi
+fi
