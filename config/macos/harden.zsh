@@ -17,13 +17,14 @@ readonly LOGIN_MESSAGE="Hej motherfucker"
 readonly LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
 readonly LOG_FILE="$LOG_DIR/macos_hardening.log"
 readonly BACKUP_ROOT="$LOG_DIR/macos-hardening"
-# This machine deliberately never system-sleeps (it hosts local services),
-# on battery as well as AC (pmset -a). hibernatemode 0 writes no hibernation
-# image, so destroyfvkeyonstandby has nothing to protect here; the real
-# compensations are the immediate screen lock and the screen-saver idle timer.
-readonly SLEEP_TIME=0
+# System sleep is allowed by default; bin/neversleep toggles never-sleep
+# (sleep 0) while the machine hosts services, and its off value must match
+# SLEEP_TIME. hibernatemode 3 (the laptop default) writes a hibernation
+# image, so a dead battery does not lose the session and
+# destroyfvkeyonstandby has an image to protect.
+readonly SLEEP_TIME=30
 readonly DISPLAY_SLEEP_TIME=20
-readonly HIBERNATE_MODE=0
+readonly HIBERNATE_MODE=3
 readonly SCREENSAVER_IDLE_SECONDS=300
 
 # Preference domains the hardening steps write to, backed up individually so
@@ -256,8 +257,7 @@ configure_loginwindow() {
 }
 
 # Power management: sleep timers, hibernation mode, FileVault key eviction on
-# standby, and no wake-on-LAN. See the SLEEP_TIME note for the always-on
-# trade-off.
+# standby, and no wake-on-LAN. See the SLEEP_TIME note.
 configure_power() {
    execute_command "/usr/bin/sudo /usr/bin/pmset -a sleep $SLEEP_TIME displaysleep $DISPLAY_SLEEP_TIME" "Setting sleep timers" || return 1
    execute_command "/usr/bin/sudo /usr/bin/pmset -a hibernatemode $HIBERNATE_MODE" "Setting hibernation mode $HIBERNATE_MODE" || return 1
@@ -413,11 +413,18 @@ audit_loginwindow() {
 }
 
 audit_power() {
-   local pmset_output key expected actual
+   local pmset_output
    pmset_output=$(/usr/bin/pmset -g 2>/dev/null) || {
       log_security "AUDIT skip:  could not read pmset settings"
       return 0
    }
+   audit_pmset_output "$pmset_output"
+}
+
+# Split from audit_power so the comparison can be checked against fixture
+# `pmset -g` text.
+audit_pmset_output() {
+   local pmset_output="$1" key expected actual
    local -A pmset_expected=(
       sleep "$SLEEP_TIME"
       displaysleep "$DISPLAY_SLEEP_TIME"
@@ -430,6 +437,11 @@ audit_power() {
       # Same parse as restore_pmset: keys may print capitalized and lines may
       # carry annotations, so require a numeric second column.
       actual=$(print -r -- "$pmset_output" | awk -v k="$key" 'tolower($1) == k && $2 ~ /^[0-9]+$/ {print $2; exit}')
+      # sleep 0 is the never-sleep state bin/neversleep sets on purpose.
+      if [[ "$key" == sleep && "$actual" == 0 ]]; then
+         log_security "AUDIT note:  pmset sleep 0 — never-sleep on (bin/neversleep); not counted as drift"
+         continue
+      fi
       audit_check "pmset $key" "$expected" "${actual:-(unset)}"
    done
 }
