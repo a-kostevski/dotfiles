@@ -53,6 +53,29 @@ bindkey -M viins "${keys[Down]}" history-beginning-search-forward
 bindkey -M vicmd "k" history-beginning-search-backward
 bindkey -M vicmd "j" history-beginning-search-forward
 
+# Vim text objects (zsh's bundled widgets): ci" da( vi{ dib ...
+autoload -Uz select-bracketed select-quoted surround
+zle -N select-bracketed
+zle -N select-quoted
+for _km in visual viopp; do
+    for _c in {a,i}${(s..)^:-'()[]{}<>bB'}; do
+        bindkey -M $_km $_c select-bracketed
+    done
+    for _c in {a,i}{\',\",\`}; do
+        bindkey -M $_km $_c select-quoted
+    done
+done
+unset _km _c
+
+# Vim surround: cs"' (change), ds" (delete), ysiw" (add), S" in visual mode
+zle -N change-surround surround
+zle -N delete-surround surround
+zle -N add-surround surround
+bindkey -M vicmd cs change-surround
+bindkey -M vicmd ds delete-surround
+bindkey -M vicmd ys add-surround
+bindkey -M visual S add-surround
+
 # Edit command in editor
 autoload -Uz edit-command-line
 zle -N edit-command-line
