@@ -121,7 +121,7 @@ the single source of truth read by `install/packages.sh`:
 - **minimal**: `git`, `git-lfs`, `curl`, `wget`, `zsh`, `tmux`
 - **standard**: everything in minimal, plus core dev tooling — build tools,
   `ripgrep`, `fd`, `fzf`, `jq`, `tree`, `bat`, `htop`, `python`, `node`,
-  `neovim`, `eza`, `uv`, and related GNU/CLI utilities
+  `neovim`, `eza`, `zoxide`, `uv`, and related GNU/CLI utilities
 - **full**: everything in standard, plus language toolchains (Rust, Go, Ruby,
   Java, Perl, `pyenv`, `cmake`, `llvm`, ...), networking/security tools, and
   (macOS only) GUI casks such as 1Password, Kitty, Docker, and Brave
