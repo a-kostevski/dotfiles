@@ -3,9 +3,10 @@
 #######################################
 # Script Name: neversleep
 # Description: Toggle persistent never-sleep on macOS. While on, the system
-#              never sleeps on any power source, even with the lid closed;
-#              the display still sleeps and locks as usual (to keep the
-#              display awake, use nosleep).
+#              never sleeps on any power source, even with the lid closed,
+#              and the screen saver never starts, so idling does not lock.
+#              Display sleep still locks (to keep the display awake, use
+#              nosleep).
 # Usage: neversleep [--help|--status|--quiet|on|off|toggle]
 #######################################
 
@@ -13,6 +14,8 @@ set -eu
 
 # Must match SLEEP_TIME in config/macos/harden.zsh, the hardened default.
 OFF_SLEEP_MINUTES=30
+# Must match SCREENSAVER_IDLE_SECONDS in config/macos/harden.zsh.
+OFF_SCREEN_SAVER_SECONDS=300
 
 quiet=false
 cmd=""
@@ -45,9 +48,16 @@ sleep_disabled() {
    '
 }
 
-# On only when every power source reports sleep 0 and SleepDisabled is 1.
+# Seconds until the screen saver starts; 0 is never, "unset" is the OS default.
+screen_saver_idle() {
+   defaults -currentHost read com.apple.screensaver idleTime 2>/dev/null || echo unset
+}
+
+# On only when every power source reports sleep 0, SleepDisabled is 1 and the
+# screen saver is off.
 never_sleep_on() {
    [ "$(sleep_disabled)" = 1 ] || return 1
+   [ "$(screen_saver_idle)" = 0 ] || return 1
    echo "$1" | awk '$2 != 0 { off = 1 } END { exit off }'
 }
 
@@ -74,16 +84,25 @@ check_applied() {
       || die "pmset exited 0 but never-sleep is not $1 ($(format_values "$now"), SleepDisabled $disabled)"
 }
 
+# Per-host, matching where System Settings writes it. No sudo: this is a
+# preference of the logged-in user.
+set_screen_saver_idle() {
+   defaults -currentHost write com.apple.screensaver idleTime -int "$1" \
+      || die "could not set screen saver idle time to $1"
+}
+
 turn_on() {
    set_power 0 1
    check_applied on 0 1
-   say "Never-sleep on: the system will not sleep, even with the lid closed"
+   set_screen_saver_idle 0
+   say "Never-sleep on: no system sleep, even with the lid closed, and no screen saver"
 }
 
 turn_off() {
    set_power "$OFF_SLEEP_MINUTES" 0
    check_applied off "$OFF_SLEEP_MINUTES" 0
-   say "Never-sleep off: the system sleeps after ${OFF_SLEEP_MINUTES} min idle"
+   set_screen_saver_idle "$OFF_SCREEN_SAVER_SECONDS"
+   say "Never-sleep off: the system sleeps after ${OFF_SLEEP_MINUTES} min idle, screen saver after ${OFF_SCREEN_SAVER_SECONDS} s"
 }
 
 for arg in "$@"; do
@@ -103,9 +122,11 @@ OPTIONS:
 DESCRIPTION:
     on sets "pmset -a sleep 0" so the system never idle-sleeps, on battery
     and AC alike, and "pmset -a disablesleep 1" so a closed lid doesn't
-    sleep it either. off restores a ${OFF_SLEEP_MINUTES}-minute sleep timer and sets
-    "disablesleep 0". The settings survive reboot. Display sleep and the
-    screen lock are not touched.
+    sleep it either. It also sets the screen saver idle time to 0, so idling
+    does not start the screen saver or lock the screen. off restores a
+    ${OFF_SLEEP_MINUTES}-minute sleep timer, "disablesleep 0" and a ${OFF_SCREEN_SAVER_SECONDS}-second screen saver.
+    The settings survive reboot. The display sleep timer and the lock delay
+    are not touched, so display sleep still locks.
     With no argument the state toggles. Changing it needs sudo.
 
     For a temporary, display-awake inhibitor, use nosleep.
@@ -136,7 +157,7 @@ case "$cmd" in
       else
          state=Off
       fi
-      echo "Never-sleep: $state ($(format_values "$values"), SleepDisabled $(sleep_disabled))"
+      echo "Never-sleep: $state ($(format_values "$values"), SleepDisabled $(sleep_disabled), screen saver idle $(screen_saver_idle))"
       ;;
    on) turn_on ;;
    off) turn_off ;;

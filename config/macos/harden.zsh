@@ -18,8 +18,9 @@ readonly LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
 readonly LOG_FILE="$LOG_DIR/macos_hardening.log"
 readonly BACKUP_ROOT="$LOG_DIR/macos-hardening"
 # System sleep is allowed by default; bin/neversleep toggles never-sleep
-# (sleep 0 plus disablesleep 1) while the machine hosts services, and its
-# OFF_SLEEP_MINUTES must equal SLEEP_TIME. hibernatemode 3 (the laptop default) writes a hibernation
+# (sleep 0, disablesleep 1, screen saver off) while the machine hosts services;
+# its OFF_SLEEP_MINUTES must equal SLEEP_TIME and its OFF_SCREEN_SAVER_SECONDS
+# must equal SCREENSAVER_IDLE_SECONDS. hibernatemode 3 (the laptop default) writes a hibernation
 # image, so a dead battery does not lose the session and
 # destroyfvkeyonstandby has an image to protect.
 readonly SLEEP_TIME=30
@@ -319,6 +320,11 @@ configure_screen_lock() {
    # The immediate lock only engages once the screen saver or display sleep
    # kicks in; without an idle timer the machine sits unlocked until
    # displaysleep. Per-host, matching where System Settings writes it.
+   # Re-running while never-sleep is on keeps its screen saver setting.
+   if never_sleep_active; then
+      log_security "NOTE: never-sleep is on (bin/neversleep); keeping the screen saver idle timer"
+      return 0
+   fi
    execute_command "/usr/bin/defaults -currentHost write com.apple.screensaver idleTime -int $SCREENSAVER_IDLE_SECONDS" "Starting screen saver after $SCREENSAVER_IDLE_SECONDS seconds idle" || return 1
 }
 
@@ -506,7 +512,12 @@ audit_screen_lock() {
       audit_check "screen lock delay" immediate "${lock_status:-(unreadable)}"
    fi
    idle=$(/usr/bin/defaults -currentHost read com.apple.screensaver idleTime 2>/dev/null) || idle="(unset)"
-   audit_check "screen saver idle timer" "$SCREENSAVER_IDLE_SECONDS" "$idle"
+   # idleTime 0 is part of the never-sleep state bin/neversleep sets on purpose.
+   if [[ "$idle" == 0 ]] && never_sleep_active; then
+      log_security "AUDIT note:  never-sleep on (bin/neversleep: screen saver idle 0); not counted as drift"
+   else
+      audit_check "screen saver idle timer" "$SCREENSAVER_IDLE_SECONDS" "$idle"
+   fi
 }
 
 audit_security() {
