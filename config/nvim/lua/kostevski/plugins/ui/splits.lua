@@ -1,8 +1,12 @@
 return {
   "smart-splits-nvim/smart-splits.nvim",
-  -- Last v2 release: v3 drops the bundled kitty kittens for a separate backend plugin
-  tag = "v2.1.1-final",
-  build = "./kitty/install-kittens.bash",
+  version = "^3.0.0",
+  -- Must load at startup: kitty.conf hands Alt-h/j/k/l to Neovim only once the
+  -- kitty backend has set the IS_NVIM user variable
+  lazy = false,
+  dependencies = {
+    { "smart-splits-nvim/backend-kitty", main = "smart-splits-backend-kitty", opts = {} },
+  },
   keys = {
     {
       "<A-h>",
@@ -35,5 +39,10 @@ return {
   },
   opts = {
     ignored_filetypes = { "NvimTree" },
+    mux = {
+      backend = "smart-splits-backend-kitty",
+      -- not every terminal this config runs in is kitty
+      warn_if_unusable = false,
+    },
   },
 }
