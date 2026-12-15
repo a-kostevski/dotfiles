@@ -299,15 +299,14 @@ The example documents optional delta-pager and SSH-signing blocks. Nothing in
 # Go
 go install golang.org/x/tools/gopls@latest
 
-# Python provider for Neovim (optional; Neovim detects it automatically)
-uv tool install --upgrade pynvim
-
 # Rust
 rustup component add rust-analyzer
 ```
 
-For a local provider verification, run the command above once, start
-Neovim normally, and confirm `:checkhealth provider` is successful.
+Neovim's Python, Ruby and Perl providers are disabled in
+`config/nvim/lua/kostevski/config/options.lua` because no plugin uses them. To
+use a plugin that needs Python, remove `loaded_python3_provider` there and run
+`uv tool install --upgrade pynvim`.
 
 ### Reproducible plugin recovery
 After syncing this configuration on a new or repaired machine, open Neovim and
