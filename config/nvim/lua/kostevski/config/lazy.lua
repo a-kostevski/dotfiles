@@ -2,7 +2,7 @@ local M = {}
 
 function M.setup()
   local lazypath = vim.fn.stdpath("data") .. "/lazy/lazy.nvim"
-  local LAZY_REVISION = "85c7ff3711b730b4030d03144f6db6375044ae82"
+  local LAZY_REVISION = "306a05526ada86a7b30af95c5cc81ffba93fef97"
   local offline = vim.env.DOTFILES_NVIM_OFFLINE == "1"
 
   -- Bootstrap lazy.nvim (pin verified only at install time; no git calls on
