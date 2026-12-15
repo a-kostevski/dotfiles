@@ -153,9 +153,14 @@ install_eza() {
 # Install uv. `uv tool install` is the persistent replacement for pipx; uvx
 # is intended for one-off, temporary tool execution.
 install_uv() {
-  command_exists uv && return 0
+  # Non-login shells (e.g. `ssh host ./bootstrap.sh`) lack ~/.local/bin in PATH.
+  if command_exists uv || [[ -x "$HOME/.local/bin/uv" ]]; then
+    return 0
+  fi
   dot_info "Installing uv..."
-  execute_cmd "curl -LsSf https://astral.sh/uv/install.sh | sh" || return 1
+  # Without UV_NO_MODIFY_PATH it edits .zshrc (a symlink into this repo) and
+  # drops a ~/.local/bin/env script that shadows env(1).
+  execute_cmd "curl -LsSf https://astral.sh/uv/install.sh | UV_NO_MODIFY_PATH=1 sh" || return 1
 }
 
 uv_command() {
