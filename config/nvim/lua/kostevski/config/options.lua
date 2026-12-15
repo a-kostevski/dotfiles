@@ -2,7 +2,6 @@ vim.g.mapleader = " "
 vim.g.maplocalleader = ","
 
 -- Disable unused providers
-vim.g.python3_host_prog = vim.fs.joinpath(vim.fn.stdpath("data"), "nvim-venv", "bin", "python")
 vim.g.loaded_ruby_provider = 0
 vim.g.loaded_perl_provider = 0
 

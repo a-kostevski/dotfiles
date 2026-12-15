@@ -24,9 +24,21 @@ return {
         "<cmd>Telescope buffers sort_mru=true sort_lastused=true<cr>",
         desc = "Switch Buffer",
       },
-      { "<leader>/", "<cmd>Telescope live_grep<cr>", desc = "Grep (Root Dir)" },
+      {
+        "<leader>/",
+        function()
+          require("telescope.builtin").live_grep({ cwd = Utils.root.get() })
+        end,
+        desc = "Grep (Root Dir)",
+      },
       { "<leader>:", "<cmd>Telescope command_history<cr>", desc = "Command History" },
-      { "<leader><leader>", "<cmd>Telescope find_files<cr>", desc = "Find Files (Root Dir)" },
+      {
+        "<leader><leader>",
+        function()
+          require("telescope.builtin").find_files({ cwd = Utils.root.get() })
+        end,
+        desc = "Find Files (Root Dir)",
+      },
       -- find
       { "<leader>fb", "<cmd>Telescope buffers sort_mru=true sort_lastused=true<cr>", desc = "Buffers" },
       {
@@ -76,7 +88,13 @@ return {
       { "<leader>sC", "<cmd>Telescope commands<cr>", desc = "Commands" },
       { "<leader>sd", "<cmd>Telescope diagnostics bufnr=0<cr>", desc = "Document Diagnostics" },
       { "<leader>sD", "<cmd>Telescope diagnostics<cr>", desc = "Workspace Diagnostics" },
-      { "<leader>sg", "<cmd>Telescope live_grep<cr>", desc = "Grep (Root Dir)" },
+      {
+        "<leader>sg",
+        function()
+          require("telescope.builtin").live_grep({ cwd = Utils.root.get() })
+        end,
+        desc = "Grep (Root Dir)",
+      },
       {
         "<leader>sG",
         function()
@@ -121,16 +139,15 @@ return {
         return require("trouble.sources.telescope").open(...)
       end
 
-      local find_files_no_ignore = function()
-        local action_state = require("telescope.actions.state")
-        local line = action_state.get_current_line()
-        require("telescope.builtin").find_files({ no_ignore = true, default_text = line })
-      end
-
-      local find_files_with_hidden = function()
-        local action_state = require("telescope.actions.state")
-        local line = action_state.get_current_line()
-        require("telescope.builtin").find_files({ hidden = true, default_text = line })
+      -- Reopen as find_files, keeping the prompt text and search directory
+      local find_files_with = function(opts)
+        return function(prompt_bufnr)
+          local action_state = require("telescope.actions.state")
+          require("telescope.builtin").find_files(vim.tbl_extend("force", {
+            cwd = action_state.get_current_picker(prompt_bufnr).cwd,
+            default_text = action_state.get_current_line(),
+          }, opts))
+        end
       end
 
       return {
@@ -163,8 +180,8 @@ return {
             i = {
               ["<c-t>"] = open_with_trouble,
               ["<a-t>"] = open_with_trouble,
-              ["<a-i>"] = find_files_no_ignore,
-              ["<a-h>"] = find_files_with_hidden,
+              ["<a-i>"] = find_files_with({ no_ignore = true }),
+              ["<a-h>"] = find_files_with({ hidden = true }),
               ["<C-Down>"] = actions.cycle_history_next,
               ["<C-Up>"] = actions.cycle_history_prev,
               ["<C-f>"] = actions.preview_scrolling_down,

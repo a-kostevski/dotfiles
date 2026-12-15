@@ -125,7 +125,7 @@ return {
       Utils.lsp.diagnostics.setup(opts.diagnostics)
 
       local servers = opts.servers
-      local capabilities = Utils.lsp.capabilities.get_default_capabilities()
+      local capabilities = Utils.lsp.capabilities.get_default_capabilities(opts.capabilities)
 
       -- Configure global LSP defaults using modern API
       vim.lsp.config("*", {

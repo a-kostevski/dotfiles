@@ -1,49 +1,15 @@
 ---@class LspCapabilities LSP capability checking and configuration utilities
 local M = {}
 
----Get enhanced LSP client capabilities with completion support
----@return table capabilities Enhanced client capabilities for LSP servers
-function M.get_default_capabilities()
-  local capabilities = vim.lsp.protocol.make_client_capabilities()
-
+---Get client capabilities to layer on top of Neovim's own defaults
+---@param override? table Extra capabilities; wins over blink.cmp's
+---@return table capabilities
+function M.get_default_capabilities(override)
   local has_blink, blink = pcall(require, "blink.cmp")
-  if has_blink and blink.get_lsp_capabilities then
-    capabilities = vim.tbl_deep_extend("force", capabilities, blink.get_lsp_capabilities())
+  if has_blink then
+    return blink.get_lsp_capabilities(override)
   end
-
-  capabilities.textDocument.semanticTokens = {
-    multilineTokenSupport = true,
-    overlappingTokenSupport = true,
-  }
-
-  capabilities.textDocument.completion.completionItem = {
-    documentationFormat = { "markdown", "plaintext" },
-    snippetSupport = true,
-    preselectSupport = true,
-    insertReplaceSupport = true,
-    labelDetailsSupport = true,
-    deprecatedSupport = true,
-    commitCharactersSupport = true,
-    tagSupport = { valueSet = { 1 } },
-    resolveSupport = {
-      properties = {
-        "documentation",
-        "detail",
-        "additionalTextEdits",
-      },
-    },
-  }
-
-  capabilities.textDocument.foldingRange = {
-    dynamicRegistration = false,
-    lineFoldingOnly = true,
-  }
-
-  capabilities.textDocument.inlayHint = {
-    dynamicRegistration = true,
-  }
-
-  return capabilities
+  return override or {}
 end
 
 ---Check if any client for a buffer supports a method

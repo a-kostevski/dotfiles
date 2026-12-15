@@ -297,7 +297,7 @@ function toggle.setup()
       if state then
         vim.api.nvim_create_autocmd("CursorHoldI", {
           group = group,
-          buffer = 0,
+          buf = 0,
           callback = function()
             if vim.b.signature_help_enabled and #Utils.lsp.get_clients(0) > 0 then
               vim.lsp.buf.signature_help()
@@ -315,10 +315,10 @@ function toggle.setup()
   toggle.create({
     name = "mouse",
     get = function()
-      return vim.opt.mouse:get() ~= ""
+      return vim.o.mouse ~= ""
     end,
     set = function(state)
-      vim.opt.mouse = state and "a" or ""
+      vim.o.mouse = state and "a" or ""
     end,
     keymap = "<leader>tM",
     desc = "Mouse support",

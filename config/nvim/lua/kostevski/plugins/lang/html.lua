@@ -82,7 +82,7 @@ return lang.register({
       },
     },
     {
-      "NvChad/nvim-colorizer.lua",
+      "catgoose/nvim-colorizer.lua",
       opts = {
         filetypes = { "html", "css", "javascript" },
         user_default_options = {

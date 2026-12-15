@@ -15,7 +15,8 @@ return {
         "Cargo.toml",
         "yarn.lock",
       },
-      ignore_lsp = { "efm", "lua_ls", "ts_ls" },
+      -- "lsp" detection calls vim.lsp.buf_get_clients(), removed from Neovim
+      detection_methods = { "pattern" },
     },
     config = function(_, opts)
       require("project_nvim").setup(opts)

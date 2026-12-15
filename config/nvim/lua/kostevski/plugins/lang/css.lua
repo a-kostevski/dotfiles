@@ -35,7 +35,7 @@ return lang.register({
     list = { "stylelint" },
     tools = { "stylelint" },
   },
-  treesitter_parsers = { "css", "scss", "sass" },
+  treesitter_parsers = { "css", "scss" },
   settings = {
     expandtab = true,
     shiftwidth = 2,
@@ -44,7 +44,7 @@ return lang.register({
   },
   additional_plugins = {
     {
-      "NvChad/nvim-colorizer.lua",
+      "catgoose/nvim-colorizer.lua",
       opts = {
         filetypes = { "css", "scss", "sass", "less", "stylus", "html", "javascript" },
         user_default_options = {

@@ -15,7 +15,7 @@ local Keys = {}
 
 Keys.keys = {
 
-  { "<leader>cl", "<cmd>LspInfo<cr>", desc = "Lsp Info" },
+  { "<leader>cl", "<cmd>checkhealth vim.lsp<cr>", desc = "Lsp Info" },
   { "gd", vim.lsp.buf.definition, desc = "Goto Definition", has = "definition" },
   { "grr", vim.lsp.buf.references, desc = "References", nowait = true },
   { "gy", vim.lsp.buf.type_definition, desc = "Goto Type Definition" },
@@ -48,8 +48,7 @@ Keys.keys = {
         local from = vim.api.nvim_buf_get_name(0)
         vim.ui.input({ prompt = "New filename: ", default = from }, function(to)
           if to and to ~= "" and to ~= from then
-            Utils.lsp.on_rename(from, to)
-            vim.cmd.edit(to)
+            Utils.lsp.clients.rename_current_file(to)
           end
         end)
       end
@@ -192,7 +191,7 @@ function Keys.on_attach(client, buffer)
     local opts = {
       noremap = true,
       silent = true,
-      buffer = buffer,
+      buf = buffer,
       desc = keymap.desc,
       nowait = keymap.nowait,
     }
@@ -211,7 +210,7 @@ function Keys.detach(buffer)
   for _, keymap in ipairs(Keys.keys) do
     local modes = normalize_modes(keymap.mode)
     for _, mode in ipairs(modes) do
-      pcall(vim.keymap.del, mode, keymap[1], { buffer = buffer })
+      pcall(vim.keymap.del, mode, keymap[1], { buf = buffer })
     end
   end
 end

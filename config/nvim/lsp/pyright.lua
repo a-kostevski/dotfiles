@@ -1,4 +1,5 @@
-local function set_python_path(path)
+local function set_python_path(command)
+  local path = command.args
   local clients = vim.lsp.get_clients({
     bufnr = vim.api.nvim_get_current_buf(),
     name = "pyright",
@@ -9,7 +10,7 @@ local function set_python_path(path)
     else
       client.config.settings = vim.tbl_deep_extend("force", client.config.settings, { python = { pythonPath = path } })
     end
-    client.notify("workspace/didChangeConfiguration", { settings = nil })
+    client:notify("workspace/didChangeConfiguration", { settings = nil })
   end
 end
 
@@ -44,7 +45,7 @@ return {
     vim.api.nvim_buf_create_user_command(bufnr, "LspPyrightOrganizeImports", function()
       client:exec_cmd({
         command = "pyright.organizeimports",
-        arguments = { vim.uri_from_bufnr(bufnr) },
+        arguments = { vim.uri.from_buf(bufnr) },
       })
     end, {
       desc = "Organize Imports",

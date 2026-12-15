@@ -130,7 +130,7 @@ return {
         -- Open in a split
         vim.cmd("split")
         vim.api.nvim_win_set_buf(0, buf)
-        vim.keymap.set("n", "q", "<cmd>close<CR>", { buffer = buf, noremap = true, silent = true })
+        vim.keymap.set("n", "q", "<cmd>close<CR>", { buf = buf, noremap = true, silent = true })
       end, {})
     end,
   },

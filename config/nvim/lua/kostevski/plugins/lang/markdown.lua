@@ -75,6 +75,8 @@ return lang.register({
     {
       "iamcco/markdown-preview.nvim",
       build = function()
+        -- The autoload function only exists once the plugin is on the runtimepath
+        require("lazy").load({ plugins = { "markdown-preview.nvim" } })
         vim.fn["mkdp#util#install"]()
       end,
       cmd = { "MarkdownPreviewToggle", "MarkdownPreview", "MarkdownPreviewStop" },

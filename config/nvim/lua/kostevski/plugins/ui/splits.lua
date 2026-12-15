@@ -1,5 +1,7 @@
 return {
-  "mrjones2014/smart-splits.nvim",
+  "smart-splits-nvim/smart-splits.nvim",
+  -- Last v2 release: v3 drops the bundled kitty kittens for a separate backend plugin
+  tag = "v2.1.1-final",
   build = "./kitty/install-kittens.bash",
   keys = {
     {

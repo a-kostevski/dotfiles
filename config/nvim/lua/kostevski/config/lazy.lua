@@ -66,10 +66,8 @@ function M.setup()
         disabled_plugins = {
           "gzip",
           "tarPlugin",
-          "tohtml",
           "tutor",
-          "zipPlugin",
-          "2html_plugin",
+          "zip",
           "matchit",
         },
       },

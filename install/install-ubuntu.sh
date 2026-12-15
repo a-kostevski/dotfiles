@@ -13,8 +13,8 @@ source "$(dirname "${BASH_SOURCE[0]}")/packages.sh" 2>/dev/null || source "$(pwd
 : "${INSTALL_PACKAGES:=false}"
 : "${APPLY_HARDENING:=false}"
 
-readonly NEOVIM_MIN_VERSION="0.11.0"
-readonly NEOVIM_RELEASE_VERSION="0.11.4"
+readonly NEOVIM_MIN_VERSION="0.13.0"
+readonly NEOVIM_RELEASE_VERSION="0.13.0"
 
 # Compare the numeric major.minor.patch prefix without relying on sort -V or a
 # distro-specific package tool.  Neovim release versions do not use suffixes.

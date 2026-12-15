@@ -9,7 +9,7 @@ local function create_header(text)
 end
 
 return {
-  "echasnovski/mini.starter",
+  "nvim-mini/mini.starter",
   lazy = false,
   opts = function()
     local pad = string.rep("-", 22)

@@ -9,7 +9,6 @@
 --   - Single source of truth for language configuration
 --   - Automatic plugin configuration (lazy.nvim compatible)
 --   - Simplified Mason package management
---   - Built-in support for both Neovim 0.10 and 0.11+
 --
 -- Usage:
 --   local Lang = require("kostevski.utils.lang")

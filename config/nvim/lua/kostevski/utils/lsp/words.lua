@@ -26,7 +26,7 @@ function M.on_attach(client, bufnr)
 
   vim.api.nvim_create_autocmd({ "CursorHold", "CursorHoldI" }, {
     group = group,
-    buffer = bufnr,
+    buf = bufnr,
     callback = function()
       if vim.fn.pumvisible() == 1 then
         return
@@ -35,13 +35,15 @@ function M.on_attach(client, bufnr)
       if has_blink and blink.is_visible and blink.is_visible() then
         return
       end
+      -- Re-requesting without a cursor move would stack a second set of marks
+      vim.lsp.buf.clear_references()
       vim.lsp.buf.document_highlight()
     end,
   })
 
   vim.api.nvim_create_autocmd({ "CursorMoved", "CursorMovedI" }, {
     group = group,
-    buffer = bufnr,
+    buf = bufnr,
     callback = function()
       vim.lsp.buf.clear_references()
     end,
@@ -49,7 +51,7 @@ function M.on_attach(client, bufnr)
 
   vim.api.nvim_create_autocmd("BufDelete", {
     group = group,
-    buffer = bufnr,
+    buf = bufnr,
     once = true,
     callback = function()
       pcall(vim.api.nvim_del_augroup_by_id, group)
@@ -68,12 +70,15 @@ function M.jump(count, wrap)
   local cursor_col = cursor[2]
 
   -- Collect all document highlight extmarks
-  local highlights = {}
+  -- Several clients can highlight the same range; keep one mark per position
+  local highlights, seen = {}, {}
   for _, ns_id in pairs(vim.api.nvim_get_namespaces()) do
     local marks = vim.api.nvim_buf_get_extmarks(bufnr, ns_id, 0, -1, { details = true })
     for _, mark in ipairs(marks) do
       local details = mark[4]
-      if details and details.hl_group and details.hl_group:match("^LspReference") then
+      local pos = mark[2] .. ":" .. mark[3]
+      if details and details.hl_group and details.hl_group:match("^LspReference") and not seen[pos] then
+        seen[pos] = true
         table.insert(highlights, {
           row = mark[2],
           col = mark[3],

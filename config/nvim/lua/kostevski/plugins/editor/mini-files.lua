@@ -1,5 +1,5 @@
 return {
-  "echasnovski/mini.files",
+  "nvim-mini/mini.files",
   opts = {
     windows = {
       width_nofocus = 20,
@@ -62,7 +62,7 @@ return {
       if close_on_file then
         desc = desc .. " and close"
       end
-      vim.keymap.set("n", lhs, rhs, { buffer = buf_id, desc = desc })
+      vim.keymap.set("n", lhs, rhs, { buf = buf_id, desc = desc })
     end
 
     local files_set_cwd = function()
@@ -82,27 +82,20 @@ return {
           "n",
           opts.mappings and opts.mappings.toggle_hidden or "g.",
           toggle_dotfiles,
-          { buffer = buf_id, desc = "Toggle hidden files" }
+          { buf = buf_id, desc = "Toggle hidden files" }
         )
 
         vim.keymap.set(
           "n",
           opts.mappings and opts.mappings.change_cwd or "gc",
           files_set_cwd,
-          { buffer = args.data.buf_id, desc = "Set cwd" }
+          { buf = args.data.buf_id, desc = "Set cwd" }
         )
 
         map_split(buf_id, opts.mappings and opts.mappings.go_in_horizontal or "<C-w>s", "horizontal", false)
         map_split(buf_id, opts.mappings and opts.mappings.go_in_vertical or "<C-w>v", "vertical", false)
         map_split(buf_id, opts.mappings and opts.mappings.go_in_horizontal_plus or "<C-w>S", "horizontal", true)
         map_split(buf_id, opts.mappings and opts.mappings.go_in_vertical_plus or "<C-w>V", "vertical", true)
-      end,
-    })
-
-    vim.api.nvim_create_autocmd("User", {
-      pattern = "MiniFilesActionRename",
-      callback = function(event)
-        Utils.lsp.on_rename(event.data.from, event.data.to)
       end,
     })
   end,

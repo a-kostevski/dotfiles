@@ -227,8 +227,8 @@ dotfiles uninstall --yes        # skip the confirmation prompt
 - Performance-optimized with lazy loading
 
 ### Neovim
-- Neovim **0.11.0 or newer** is required. Ubuntu package setup installs the
-  pinned official 0.11.4 archive under `~/.local` when the distro package is
+- Neovim **0.13.0 or newer** is required. Ubuntu package setup installs the
+  pinned official 0.13.0 archive under `~/.local` when the distro package is
   too old.
 - Lazy.nvim for plugin management
 - LSP support; languages enabled in `languages.lua` (Lua, Terraform, C++ by
@@ -297,16 +297,14 @@ The example documents optional delta-pager and SSH-signing blocks. Nothing in
 # Go
 go install golang.org/x/tools/gopls@latest
 
-# Python provider for Neovim (pynvim). This virtualenv setup is idempotent:
-NVIM_VENV="${XDG_DATA_HOME:-$HOME/.local/share}/nvim/nvim-venv"
-uv venv --allow-existing "$NVIM_VENV"
-uv pip install --python "$NVIM_VENV/bin/python" --upgrade pynvim
+# Python provider for Neovim (optional; Neovim detects it automatically)
+uv tool install --upgrade pynvim
 
 # Rust
 rustup component add rust-analyzer
 ```
 
-For a local provider verification, run the setup commands above once, start
+For a local provider verification, run the command above once, start
 Neovim normally, and confirm `:checkhealth provider` is successful.
 
 ### Reproducible plugin recovery

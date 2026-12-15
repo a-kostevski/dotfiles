@@ -57,7 +57,7 @@ return lang.register({
     list = { "jq" },
     tools = { "jq" },
   },
-  treesitter_parsers = { "json", "jsonc" },
+  treesitter_parsers = { "json" },
   additional_plugins = {
     -- JSON Schema Store for better LSP experience
     {

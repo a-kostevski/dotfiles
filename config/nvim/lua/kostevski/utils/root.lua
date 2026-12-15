@@ -65,9 +65,9 @@ local function lsp_root(buf)
   for _, client in ipairs(clients) do
     if not vim.tbl_contains(ignored, client.name) then
       -- Check workspace folders
-      if client.config and client.config.workspace_folders then
-        for _, ws in pairs(client.config.workspace_folders) do
-          local ws_path = Utils.norm(vim.uri_to_fname(ws.uri))
+      if client.workspace_folders then
+        for _, ws in pairs(client.workspace_folders) do
+          local ws_path = Utils.norm(vim.uri.to_fname(ws.uri))
           if ws_path and path:find(ws_path, 1, true) == 1 and #ws_path > best_len then
             best = ws_path
             best_len = #ws_path
