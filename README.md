@@ -121,7 +121,7 @@ the single source of truth read by `install/packages.sh`:
 - **minimal**: `git`, `git-lfs`, `curl`, `wget`, `zsh`, `tmux`
 - **standard**: everything in minimal, plus core dev tooling — build tools,
   `ripgrep`, `fd`, `fzf`, `jq`, `tree`, `bat`, `htop`, `python`, `node`,
-  `neovim`, `eza`, `zoxide`, `uv`, and related GNU/CLI utilities
+  `neovim`, `tree-sitter`, `eza`, `zoxide`, `uv`, and related GNU/CLI utilities
 - **full**: everything in standard, plus language toolchains (Rust, Go, Ruby,
   Java, Perl, `pyenv`, `cmake`, `llvm`, ...), networking/security tools, and
   (macOS only) GUI casks such as 1Password, Kitty, Docker, and Brave
@@ -138,8 +138,8 @@ from the selected tier and runs `brew bundle` against it.
 **Ubuntu**: `--install-packages` first does a single atomic
 `apt-get install` of the tier's required packages (a failure here aborts, as
 system state is not yet mutated further). It then attempts optional,
-network-dependent extras — Neovim (official archive), `eza` (HTTPS apt repo),
-`uv`, and `thefuck` — each retried on failure; failures there are summarized
+network-dependent extras — Neovim and the `tree-sitter` CLI (official release
+downloads), `eza` (HTTPS apt repo), `uv`, and `thefuck` — each retried on failure; failures there are summarized
 at the end without aborting the rest of the install.
 
 ## Usage
@@ -230,6 +230,8 @@ dotfiles uninstall --yes        # skip the confirmation prompt
 - Neovim **0.13.0 or newer** is required. Ubuntu package setup installs the
   pinned official 0.13.0 archive under `~/.local` when the distro package is
   too old.
+- The `tree-sitter` CLI **0.26.1 or newer** is required to build syntax parsers;
+  the standard package tier installs it. Do not use the npm package.
 - Lazy.nvim for plugin management
 - LSP support; languages enabled in `languages.lua` (Lua, Terraform, C++ by
   default) with more available on demand
@@ -259,7 +261,7 @@ dotfiles uninstall --yes        # skip the confirmation prompt
 ### Ubuntu
 - Required apt packages installed atomically, tiered by `--packages`
   (`--install-packages`)
-- Optional network extras (Neovim, eza, uv, thefuck) retried and reported
+- Optional network extras (Neovim, tree-sitter, eza, uv, thefuck) retried and reported
   without aborting the rest of the install
 - Compatibility aliases (fd, bat)
 - Security hardening (`--harden`): unattended upgrades, ufw default-deny

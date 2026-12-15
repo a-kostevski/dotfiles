@@ -15,12 +15,15 @@ source "$(dirname "${BASH_SOURCE[0]}")/packages.sh" 2>/dev/null || source "$(pwd
 
 readonly NEOVIM_MIN_VERSION="0.13.0"
 readonly NEOVIM_RELEASE_VERSION="0.13.0"
+# nvim-treesitter builds parsers with this CLI; Ubuntu's package is too old.
+readonly TREE_SITTER_MIN_VERSION="0.26.1"
+readonly TREE_SITTER_RELEASE_VERSION="0.27.3"
 
 # Compare the numeric major.minor.patch prefix without relying on sort -V or a
-# distro-specific package tool.  Neovim release versions do not use suffixes.
-neovim_version_at_least() {
+# distro-specific package tool.  The releases used here have no suffixes.
+version_at_least() {
   local version="${1#v}"
-  local required="${2:-$NEOVIM_MIN_VERSION}"
+  local required="$2"
   local v_major v_minor v_patch r_major r_minor r_patch
 
   IFS=. read -r v_major v_minor v_patch <<<"$version"
@@ -40,7 +43,7 @@ install_neovim() {
   local installed_version=""
   if command_exists nvim; then
     installed_version="$(nvim --version 2>/dev/null | head -n1 | sed -n 's/^NVIM v//p')"
-    if neovim_version_at_least "$installed_version"; then
+    if version_at_least "$installed_version" "$NEOVIM_MIN_VERSION"; then
       dot_info "Neovim $installed_version already satisfies >= $NEOVIM_MIN_VERSION"
       return 0
     fi
@@ -84,6 +87,49 @@ install_neovim() {
     execute_cmd "rm -f '$archive'"
   fi
   execute_cmd "ln -sfn '$install_dir/bin/nvim' '$HOME/.local/bin/nvim'" || return 1
+}
+
+# Install the tree-sitter CLI from its official single-binary release.
+install_tree_sitter() {
+  local installed_version=""
+  if command_exists tree-sitter; then
+    # Empty when the command exists but cannot run (e.g. an npm copy without node).
+    installed_version="$(tree-sitter --version 2>/dev/null | sed -n 's/^tree-sitter \([0-9.]*\).*/\1/p')"
+    if version_at_least "$installed_version" "$TREE_SITTER_MIN_VERSION"; then
+      dot_info "tree-sitter $installed_version already satisfies >= $TREE_SITTER_MIN_VERSION"
+      return 0
+    fi
+  fi
+
+  local arch
+  arch="$(dpkg --print-architecture)"
+  local asset
+  case "$arch" in
+    amd64) asset="tree-sitter-linux-x64" ;;
+    arm64) asset="tree-sitter-linux-arm64" ;;
+    *)
+      dot_error "No official tree-sitter $TREE_SITTER_RELEASE_VERSION binary is configured for Ubuntu architecture: $arch"
+      return 1
+      ;;
+  esac
+
+  local opt_dir="$HOME/.local/opt"
+  local binary="$opt_dir/$asset-$TREE_SITTER_RELEASE_VERSION"
+  local archive="${TMPDIR:-/tmp}/$asset-$TREE_SITTER_RELEASE_VERSION.gz"
+  local url="https://github.com/tree-sitter/tree-sitter/releases/download/v${TREE_SITTER_RELEASE_VERSION}/${asset}.gz"
+
+  dot_info "Installing tree-sitter $TREE_SITTER_RELEASE_VERSION under $HOME/.local"
+
+  # Chained for the same reason as install_neovim: set -e is suppressed here.
+  execute_cmd "mkdir -p '$opt_dir' '$HOME/.local/bin'" || return 1
+  if [[ ! -x "$binary" ]]; then
+    execute_cmd "curl -fL --retry 3 --retry-delay 2 '$url' -o '$archive'" || return 1
+    execute_cmd "gunzip -c '$archive' > '$binary.tmp'" || return 1
+    execute_cmd "chmod 755 '$binary.tmp'" || return 1
+    execute_cmd "mv '$binary.tmp' '$binary'" || return 1
+    execute_cmd "rm -f '$archive'"
+  fi
+  execute_cmd "ln -sfn '$binary' '$HOME/.local/bin/tree-sitter'" || return 1
 }
 
 # Pure selector: prints the space-joined apt package set required for <tier>.
@@ -165,6 +211,7 @@ install_ubuntu_packages() {
   case "$tier" in
     standard | full)
       run_optional_step "neovim" retry 3 5 -- install_neovim
+      run_optional_step "tree-sitter" retry 3 5 -- install_tree_sitter
       run_optional_step "eza" retry 3 5 -- install_eza
       run_optional_step "uv" retry 3 5 -- install_uv
       run_optional_step "thefuck" retry 3 5 -- install_thefuck
