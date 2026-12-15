@@ -56,19 +56,33 @@ format_values() {
    echo "$1" | awk '{ printf "%s%s %s", (NR > 1 ? ", " : ""), $1, $2 }'
 }
 
+# One sudo pmset call for both settings, so a refused password can't leave
+# sleep and disablesleep out of step.
 set_power() {
-   sudo pmset -a "$1" "$2" || die "pmset $1 $2 failed (sudo refused?)"
+   sudo pmset -a sleep "$1" disablesleep "$2" \
+      || die "pmset sleep $1 disablesleep $2 failed (sudo refused?)"
+}
+
+# pmset can exit 0 without applying disablesleep (it does when run without
+# root), so read the state back. Args: on|off, expected sleep minutes on every
+# power source, expected SleepDisabled.
+check_applied() {
+   now=$(sleep_values)
+   disabled=$(sleep_disabled)
+   [ "$disabled" = "$3" ] \
+      && echo "$now" | awk -v m="$2" '$2 != m { bad = 1 } END { exit bad }' \
+      || die "pmset exited 0 but never-sleep is not $1 ($(format_values "$now"), SleepDisabled $disabled)"
 }
 
 turn_on() {
-   set_power sleep 0
-   set_power disablesleep 1
+   set_power 0 1
+   check_applied on 0 1
    say "Never-sleep on: the system will not sleep, even with the lid closed"
 }
 
 turn_off() {
-   set_power sleep "$OFF_SLEEP_MINUTES"
-   set_power disablesleep 0
+   set_power "$OFF_SLEEP_MINUTES" 0
+   check_applied off "$OFF_SLEEP_MINUTES" 0
    say "Never-sleep off: the system sleeps after ${OFF_SLEEP_MINUTES} min idle"
 }
 

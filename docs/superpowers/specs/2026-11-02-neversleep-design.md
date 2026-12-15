@@ -25,11 +25,13 @@ neversleep [on|off|toggle|status] [-q|--quiet] [-h|--help]
 ```
 
 - No command → `toggle`.
-- `on` → `sudo pmset -a sleep 0`, then `sudo pmset -a disablesleep 1`
-  (two separate calls). Message: `Never-sleep on: the system will not sleep,
-  even with the lid closed`.
-- `off` → `sudo pmset -a sleep 30`, then `sudo pmset -a disablesleep 0`.
-  Message: `Never-sleep off: the system sleeps after 30 min idle`.
+- `on` → `sudo pmset -a sleep 0 disablesleep 1` (one call, so the two
+  settings can't end up out of step). Message: `Never-sleep on: the system
+  will not sleep, even with the lid closed`.
+- `off` → `sudo pmset -a sleep 30 disablesleep 0`. Message: `Never-sleep
+  off: the system sleeps after 30 min idle`.
+- After either, the state is read back and must match; `pmset` can exit 0
+  without applying `disablesleep`.
 - `status` → e.g. `Never-sleep: On (Battery 0, AC 0, SleepDisabled 1)`;
   read-only, no sudo.
 - `-q` suppresses on/off/toggle output; `status` always prints; errors
@@ -52,6 +54,8 @@ neversleep [on|off|toggle|status] [-q|--quiet] [-h|--help]
 - Not macOS, or `pmset` missing → error, exit 1.
 - `pmset -g custom` unreadable or no `sleep` value → error, exit 1.
 - `sudo pmset` fails (e.g. password refused) → error, exit 1.
+- `sudo pmset` exits 0 but the read-back state doesn't match → error,
+  exit 1.
 - No notifications: `sudo` needs a terminal for the password, so hotkey
   use is not a goal.
 
