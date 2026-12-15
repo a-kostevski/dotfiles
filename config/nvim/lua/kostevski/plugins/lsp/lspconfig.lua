@@ -180,7 +180,7 @@ return {
   {
     "mason-org/mason.nvim",
     name = "mason.nvim",
-    cmd = "Mason",
+    cmd = { "Mason", "MasonUpdate", "MasonInstall", "MasonUninstall", "MasonUninstallAll", "MasonLog" },
     opts_extend = { "ensure_installed" },
     opts = {
       ensure_installed = {
