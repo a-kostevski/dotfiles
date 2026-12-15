@@ -313,6 +313,14 @@ Neovim normally, and confirm `:checkhealth provider` is successful.
 After syncing this configuration on a new or repaired machine, open Neovim and
 run `:Lazy restore`. It installs the revisions in `config/nvim/lazy-lock.json`.
 
+If `git status` then shows `lazy-lock.json` as modified, lazy.nvim recorded the
+old plugins before restoring. Reset the file and restore again:
+
+```bash
+git checkout -- config/nvim/lazy-lock.json
+nvim --headless "+Lazy! restore" +qa
+```
+
 ### Intentional updates
 Update plugins only when you intend to review a dependency change: run
 `:Lazy update`, inspect `config/nvim/lazy-lock.json`, verify Neovim starts
