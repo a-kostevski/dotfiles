@@ -43,6 +43,7 @@ fi
 # Homebrew-specific paths (only if Homebrew is installed)
 if [[ -n "${HOMEBREW_PREFIX:-}" ]]; then
     prepend_path "$HOMEBREW_PREFIX/opt/ruby/bin"
+    prepend_path "$HOMEBREW_PREFIX/opt/curl/bin"
 fi
 
 append_path /usr/local/bin
