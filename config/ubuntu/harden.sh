@@ -548,7 +548,7 @@ report_security_posture() {
   else
     log_security "WARNING: AppArmor does not appear to be enabled"
   fi
-  if lsblk --noheadings -o TYPE 2>/dev/null | grep -q crypt; then
+  if grep -q crypt < <(lsblk --noheadings -o TYPE 2>/dev/null); then
     log_security "Posture: block-level encryption (LUKS) detected"
   else
     log_security "WARNING: no encrypted block device detected (full-disk encryption is an install-time choice)"

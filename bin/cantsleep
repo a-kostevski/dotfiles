@@ -230,7 +230,7 @@ focus_set() {
     return 0
   fi
 
-  if ! shortcuts list 2>/dev/null | grep -Fqx "$name"; then
+  if ! grep -Fqx "$name" < <(shortcuts list 2>/dev/null); then
     SKIPPED+=("Focus (no shortcut named \"$name\" — see docs/cantsleep.md)")
     return 0
   fi

@@ -8,7 +8,7 @@ REPO_ROOT="$(git rev-parse --show-toplevel)"
 
 # Check configuration and lifecycle inputs.  The CLI resolves the stored
 # profile, so a hook never silently reconciles only the minimal profile.
-if git diff --name-only 'HEAD@{1}' HEAD | grep -Eq '^(config/|install/|bin/|bootstrap\.sh$)'; then
+if grep -Eq '^(config/|install/|bin/|bootstrap\.sh$)' < <(git diff --name-only 'HEAD@{1}' HEAD); then
     echo "✨ Dotfiles configuration updated, syncing..."
 
     # Run sync
