@@ -10,8 +10,8 @@
 #   harden.zsh --restore <backup-dir> Revert a previous run from its backup
 set -euo pipefail
 
-readonly SCRIPT_VERSION="1.5.0"
-readonly SCRIPT_DATE="2026-11-02"
+readonly SCRIPT_VERSION="1.6.0"
+readonly SCRIPT_DATE="2026-12-15"
 readonly MIN_MACOS_VERSION="10.15"
 readonly LOGIN_MESSAGE="Hej motherfucker"
 readonly LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/dotfiles"
@@ -278,6 +278,22 @@ never_sleep_active() {
    never_sleep_in "$custom" "$global"
 }
 
+# pmset can exit 0 without applying disablesleep (it does when run without
+# root), so confirm SleepDisabled from a fresh `pmset -g`. An absent line
+# counts as 0.
+verify_sleep_disabled() {
+   local expected="$1" global actual
+   global=$(/usr/bin/pmset -g 2>/dev/null) || {
+      log_security "ERROR: Could not read pmset to confirm SleepDisabled $expected"
+      return 1
+   }
+   actual=$(print -r -- "$global" | awk 'tolower($1) == "sleepdisabled" && $2 ~ /^[0-9]+$/ {print $2; exit}')
+   if [[ "${actual:-0}" != "$expected" ]]; then
+      log_security "ERROR: pmset exited 0 but SleepDisabled is ${actual:-0}, not $expected"
+      return 1
+   fi
+}
+
 # Power management: sleep timers, hibernation mode, FileVault key eviction on
 # standby, and no wake-on-LAN. See the SLEEP_TIME note. Re-running while
 # never-sleep is on keeps it on: only the display timer is set.
@@ -286,8 +302,9 @@ configure_power() {
       log_security "NOTE: never-sleep is on (bin/neversleep); keeping sleep 0 and disablesleep 1"
       execute_command "/usr/bin/sudo /usr/bin/pmset -a displaysleep $DISPLAY_SLEEP_TIME" "Setting display sleep timer" || return 1
    else
-      execute_command "/usr/bin/sudo /usr/bin/pmset -a sleep $SLEEP_TIME displaysleep $DISPLAY_SLEEP_TIME" "Setting sleep timers" || return 1
-      execute_command "/usr/bin/sudo /usr/bin/pmset -a disablesleep 0" "Allowing system sleep (disablesleep 0)" || return 1
+      # One call, so sleep and disablesleep can't end up out of step.
+      execute_command "/usr/bin/sudo /usr/bin/pmset -a sleep $SLEEP_TIME displaysleep $DISPLAY_SLEEP_TIME disablesleep 0" "Setting sleep timers and allowing system sleep (disablesleep 0)" || return 1
+      verify_sleep_disabled 0 || return 1
    fi
    execute_command "/usr/bin/sudo /usr/bin/pmset -a hibernatemode $HIBERNATE_MODE" "Setting hibernation mode $HIBERNATE_MODE" || return 1
    execute_command "/usr/bin/sudo /usr/bin/pmset -a destroyfvkeyonstandby 1" "Evicting FileVault key on standby" || return 1
@@ -688,6 +705,7 @@ restore_sleep_disabled() {
    value=$(awk 'tolower($1) == "sleepdisabled" && $2 ~ /^[01]$/ {print $2; exit}' "$pmset_file")
    if [[ "$value" == <-> ]]; then
       execute_command "/usr/bin/sudo /usr/bin/pmset -a disablesleep $value" "Restoring disablesleep=$value" || return 1
+      verify_sleep_disabled "$value" || return 1
    else
       log_security "SleepDisabled not in backup; left unchanged"
    fi
