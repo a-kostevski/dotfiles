@@ -55,9 +55,10 @@ versions of the zoxide `cd` and atuin.
   returning the exit status of `diff`, not delta.
 - Otherwise: plain `command diff "$@"`, so pipes and redirects get unchanged
   output.
-- Without delta, a terminal gets `diff --color=auto` if `diff` supports it.
-- Skip `-u` when the caller passes an output-style flag (`-y`, `-c`, `-e`,
-  `-q` or their long forms), because `diff` rejects two styles.
+- Without delta, a terminal gets `diff --color=auto`.
+- Output-style flags (`-y`, `-c`, `-e`, `-q`, `-n`, `-D` and their long forms)
+  also get plain `diff --color=auto`: `diff` rejects two styles at once, and
+  delta drops lines from non-unified output.
 
 ## 2. Smarter `cd` (zsh)
 
@@ -93,8 +94,8 @@ versions of the zoxide `cd` and atuin.
   Atuin prepends itself, which would start a process while typing.
 - Atuin also binds `/` in vi normal mode; accepted.
 - zsh keeps writing its own history file.
-- One-time import per machine: `atuin import zsh`. Documented in the README,
-  not run by the shell.
+- One-time setup per machine, documented in the README and run by the user:
+  `brew install atuin`, then `atuin import zsh`.
 
 ## 4. tmux
 
@@ -115,8 +116,9 @@ Must work on tmux 3.2a and later, so no `allow-passthrough`.
 
 kitty uses these keys to switch its own windows, so tmux never sees them.
 
-1. tmux: a `client-attached` hook writes the kitty user variable
-   `IS_TMUX=1` to `#{client_tty}`.
+1. tmux: a `client-session-changed` hook writes the kitty user variable
+   `IS_TMUX=1` to `#{client_tty}`. (`client-attached` does not fire for
+   `new-session`.)
 2. kitty: pass Alt-h/j/k/l through when the focused window has `IS_TMUX`, the
    same way it does for `IS_NVIM`.
 3. tmux: root bindings move between panes, or forward the key when
