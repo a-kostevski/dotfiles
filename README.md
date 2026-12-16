@@ -248,8 +248,10 @@ dotfiles uninstall --yes        # skip the confirmation prompt
 - Aliases for common operations
 
 ### Tmux
-- Deliberately minimal: mouse support, fast escape, and correct
-  terminfo/truecolor (`tmux-256color` + `Tc` overrides)
+- No plugin manager: Tokyo Night Moon theme, mouse support, fast escape, and
+  correct terminfo/truecolor (`tmux-256color` + `Tc` overrides)
+- Alt-h/j/k/l moves between panes (right Option on macOS)
+- `v`/`y` in copy mode reaches the local clipboard, also over SSH
 
 ## Platform-Specific Features
 

@@ -24,3 +24,12 @@ if [[ -z "$KITTY_INSTALLATION_DIR" ]]; then
     add-zsh-hook precmd _title_precmd
     add-zsh-hook preexec _title_preexec
 fi
+
+# tmux sets IS_TMUX on the kitty window so kitty passes it Alt-h/j/k/l
+# (tmux.conf). A prompt outside tmux means tmux is gone, even after a dropped
+# SSH session, so give the keys back to kitty.
+if [[ -z "$TMUX" && ( -n "$KITTY_WINDOW_ID" || "$TERM" == xterm-kitty ) ]]; then
+    autoload -Uz add-zsh-hook
+    _tmux_var_clear() { print -n '\e]1337;SetUserVar=IS_TMUX\a' }
+    add-zsh-hook precmd _tmux_var_clear
+fi
