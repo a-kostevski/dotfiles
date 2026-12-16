@@ -299,6 +299,11 @@ cp config/git/gitconfig.local.example ~/.config/git/gitconfig.local
 The example documents optional delta-pager and SSH-signing blocks. Nothing in
 `gitconfig.local` is committed.
 
+### Claude Code config
+
+`~/.claude` is a separate private repo, not part of these dotfiles. Clone it
+before the first Claude Code launch; its README has the steps.
+
 ### Install Language-Specific Tools
 ```bash
 # Go
