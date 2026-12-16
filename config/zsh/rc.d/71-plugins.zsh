@@ -44,6 +44,24 @@ if command_exists fzf; then
   fi
 fi
 
+## atuin - takes Ctrl-R from fzf above; without atuin, fzf keeps it. Must come
+## before zsh-autosuggestions below, which resets the strategy atuin changes.
+if command_exists atuin; then
+  local atuin_bin="$(command -v atuin)"
+  # The resolved path holds the version, so an upgrade gets a fresh cache
+  local atuin_cache="$XDG_CACHE_HOME/zsh/atuin_init${${atuin_bin:A}//\//_}"
+  if [[ ! -s "$atuin_cache" ]]; then
+    mkdir -p "${atuin_cache:h}"
+    # NOBIND: atuin would also take Up and vi-mode /
+    ATUIN_NOBIND=true atuin init zsh > "$atuin_cache" 2>/dev/null || rm -f "$atuin_cache"
+  fi
+  if [[ -s "$atuin_cache" ]]; then
+    source "$atuin_cache"
+    bindkey -M viins '^R' atuin-search-viins
+    bindkey -M vicmd '^R' atuin-search-vicmd
+  fi
+fi
+
 ## direnv - cannot lazy load; the precmd hook must be active before the
 ## first prompt in a directory with an .envrc
 if command_exists direnv; then

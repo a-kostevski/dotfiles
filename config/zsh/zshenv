@@ -31,6 +31,10 @@ export LESSHISTFILE=-
 # Ripgrep
 export RIPGREP_CONFIG_PATH=$XDG_CONFIG_HOME/ripgrep/config
 
+# Atuin (without these it uses ~/.atuin and ignores the linked config)
+export ATUIN_CONFIG_DIR=$XDG_CONFIG_HOME/atuin
+export ATUIN_HOME=$XDG_DATA_HOME/atuin
+
 # Composer
 export COMPOSER_HOME=$XDG_CONFIG_HOME/composer
 export COMPOSER_CACHE_DIR=$XDG_CACHE_HOME/composer

@@ -82,17 +82,19 @@ versions of the zoxide `cd` and atuin.
 |---|---|---|
 | `auto_sync` | `false` | Local only |
 | `update_check` | `false` | Homebrew handles updates |
-| `bind_up_arrow` | `false` | Up keeps its prefix search |
-| `bind_ai_resume` | `false` | Ctrl-T stays fzf's file picker |
 | `keymap_mode` | `"auto"` | Follows vi insert/normal mode |
 | `enter_accept` | `false` | Enter puts the command on the line to edit, like fzf today |
 
-- Initialise after fzf so atuin wins Ctrl-R. If atuin is missing, fzf's
-  Ctrl-R stays.
-- Cache the init script under `$XDG_CACHE_HOME/zsh`, like fzf's.
-- Reset `ZSH_AUTOSUGGEST_STRATEGY` to `(history completion)` after init.
-  Atuin prepends itself, which would start a process while typing.
-- Atuin also binds `/` in vi normal mode; accepted.
+- `zshenv` sets `ATUIN_CONFIG_DIR` and `ATUIN_HOME` to the XDG directories.
+  Otherwise atuin uses `~/.atuin` and ignores the linked config.
+- `ATUIN_NOBIND=true atuin init zsh`, then bind Ctrl-R by hand after fzf. Up,
+  Ctrl-T and vi-mode `/` stay as they are. If atuin is missing, fzf's Ctrl-R
+  stays.
+- Cache the init script under `$XDG_CACHE_HOME/zsh`, named after the resolved
+  binary path so an upgrade gets a new one.
+- Load it before zsh-autosuggestions, which then resets
+  `ZSH_AUTOSUGGEST_STRATEGY` to `(history completion)`. Atuin adds itself to
+  it, which would start a process while typing.
 - zsh keeps writing its own history file.
 - One-time setup per machine, documented in the README and run by the user:
   `brew install atuin`, then `atuin import zsh`.

@@ -1,0 +1,9 @@
+# Atuin history search (Ctrl-R in zsh). Local only.
+# Key bindings are set in config/zsh/rc.d/71-plugins.zsh.
+auto_sync = false
+# Homebrew handles updates
+update_check = false
+# Follow the shell's vi insert/normal mode
+keymap_mode = "auto"
+# Enter puts the command on the prompt to edit instead of running it
+enter_accept = false

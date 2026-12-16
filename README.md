@@ -121,13 +121,13 @@ the single source of truth read by `install/packages.sh`:
 - **minimal**: `git`, `git-lfs`, `curl`, `wget`, `zsh`, `tmux`
 - **standard**: everything in minimal, plus core dev tooling — build tools,
   `ripgrep`, `fd`, `fzf`, `jq`, `tree`, `bat`, `htop`, `python`, `node`,
-  `neovim`, `tree-sitter`, `eza`, `zoxide`, `uv`, and related GNU/CLI utilities
+  `neovim`, `tree-sitter`, `eza`, `zoxide`, `atuin`, `uv`, and related GNU/CLI utilities
 - **full**: everything in standard, plus language toolchains (Rust, Go, Ruby,
   Java, Perl, `pyenv`, `cmake`, `llvm`, ...), networking/security tools, and
   (macOS only) GUI casks such as 1Password, Kitty, Docker, and Brave
 
 Some entries are single-platform, so a tier is not installed identically on
-both OSes: `node` and the GNU userland (`coreutils`, `findutils`, `gnu-sed`,
+both OSes: `node`, `atuin` and the GNU userland (`coreutils`, `findutils`, `gnu-sed`,
 `grep`) are macOS-only via `brew`.
 
 **macOS**: `--install-packages` installs Homebrew (if missing), links
@@ -141,6 +141,9 @@ system state is not yet mutated further). It then attempts optional,
 network-dependent extras — Neovim and the `tree-sitter` CLI (official release
 downloads), `eza` (HTTPS apt repo), and `uv` — each retried on failure; failures there are summarized
 at the end without aborting the rest of the install.
+
+**Atuin** (macOS, zsh) replaces Ctrl-R once installed. Import existing history
+once per machine with `atuin import zsh`. Sync is off.
 
 ## Usage
 
