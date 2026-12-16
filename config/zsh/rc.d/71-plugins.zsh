@@ -114,8 +114,12 @@ export ZSH_HIGHLIGHT_MAXLENGTH=200
 export ZSH_HIGHLIGHT_HIGHLIGHTERS=(main brackets pattern cursor)
 _plug_load "zsh-users/zsh-syntax-highlighting"
 
-
+## zoxide - cd goes to a path if it exists, else to the best match; cdi picks
+## interactively. Keep last: zoxide warns if its hook gets overwritten.
 if command_exists zoxide; then
   export _ZO_DATA_DIR=$XDG_DATA_HOME/zoxide
-  eval "$(zoxide init zsh)"
+  eval "$(zoxide init zsh --cmd cd)"
+  alias z=cd
+  # complete_aliases is set, so the alias needs its own completion
+  (( $+functions[__zoxide_z_complete] )) && compdef __zoxide_z_complete z
 fi
