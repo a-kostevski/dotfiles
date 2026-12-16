@@ -123,12 +123,13 @@ the single source of truth read by `install/packages.sh`:
   `ripgrep`, `fd`, `fzf`, `jq`, `tree`, `bat`, `htop`, `python`, `node`,
   `neovim`, `tree-sitter`, `eza`, `zoxide`, `atuin`, `uv`, and related GNU/CLI utilities
 - **full**: everything in standard, plus language toolchains (Rust, Go, Ruby,
-  Java, Perl, `pyenv`, `cmake`, `llvm`, ...), networking/security tools, and
-  (macOS only) GUI casks such as 1Password, Kitty, Docker, and Brave
+  Java, Perl, `pyenv`, `cmake`, `llvm`, ...), networking/security tools,
+  homelab tools (`ansible`, `sops`, `opentofu`, ...), and (macOS only) GUI casks
+  such as 1Password, Kitty, Docker, and Brave
 
 Some entries are single-platform, so a tier is not installed identically on
-both OSes: `node`, `atuin` and the GNU userland (`coreutils`, `findutils`, `gnu-sed`,
-`grep`) are macOS-only via `brew`.
+both OSes: `node`, `atuin` and `coreutils` are macOS-only via `brew`, while `jq`
+is installed on Ubuntu only because macOS 15+ ships it.
 
 **macOS**: `--install-packages` installs Homebrew (if missing), links
 `~/.config/homebrew/brew.env` from this repo *before* running `brew bundle`
