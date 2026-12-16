@@ -44,11 +44,6 @@ if command_exists fzf; then
   fi
 fi
 
-## thefuck - lazy load as it's not needed immediately
-if command_exists thefuck; then
-  _lazy_load_cmd fuck 'eval "$(thefuck --alias)"'
-fi
-
 ## direnv - cannot lazy load; the precmd hook must be active before the
 ## first prompt in a directory with an .envrc
 if command_exists direnv; then
@@ -92,13 +87,6 @@ if command_exists op; then
     export SSH_AUTH_SOCK="$op_sock"
   fi
 fi
-
-## pyenv
-# if command -v pyenv >/dev/null 2>&1; then
-#   export PYENV_ROOT=$XDG_DATA_HOME/pyenv
-#   eval "$(pyenv init -)"
-#   [[ -z "${PYENV_VIRTUALENV_INIT}" ]] && eval "$(pyenv virtualenv-init -)"
-# fi
 
 ## uv and uvx completions - lazy load
 if command_exists uv; then

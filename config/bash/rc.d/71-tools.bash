@@ -53,11 +53,6 @@ if command_exists fzf; then
     unset _fzf_cache _fzf_bin
 fi
 
-## thefuck - lazy load as it's not needed immediately
-if command_exists thefuck; then
-    _lazy_load_cmd fuck 'eval "$(thefuck --alias)"'
-fi
-
 ## direnv - cannot lazy load; the PROMPT_COMMAND hook must be active before
 ## the first prompt in a directory with an .envrc
 if command_exists direnv; then

@@ -5,19 +5,15 @@ alias ....="cd ../../.."
 alias .....="cd ../../../.."
 
 alias dev="cd ~/dev"
-alias desk="cd ~/Desktop"
 alias dot="cd $DOTDIR"
 alias proj="cd ~/dev/projects"
 alias life="cd ~/life"
 alias inbox="cd ~/life/0-inbox/"
-alias zets="cd ~/life/00-zettelkasten/"
-alias conf="cd $XDG_CONFIG_HOME"
 alias config="cd $XDG_CONFIG_HOME"
 alias repos="cd ~/dev/repos"
 alias yrepo="cd ~/dev/repos/ymsen.com"
 alias yrepos="cd ~/dev/repos/ymsen.com"
 alias ghrepo="cd ~/dev/repos/github.com/a-kostevski"
-alias gorepo="cd $GOPATH"
 clconfig() { cd "$HOME/Library/Application Support/Claude/" }
 alias c="clear"
 alias clr="clear"
@@ -57,7 +53,30 @@ if is_macos; then
 fi
 
 # --- Command defaults ---
-command_exists colordiff && alias diff="colordiff"
+# diff: page through delta in a terminal, plain output in pipes. delta only
+# reads unified diffs (it drops lines from other styles), so those skip it.
+diff() {
+  if [[ ! -t 1 ]]; then
+    command diff "$@"
+    return
+  fi
+  local arg pager=delta
+  command_exists delta || pager=
+  for arg in "$@"; do
+    case "$arg" in
+      --) break ;;
+      --side-by-side | --context* | --ed | --brief | --normal | --rcs | --ifdef*) pager= ;;
+      --*) ;;
+      -*[ycCeqnD]*) pager= ;;
+    esac
+  done
+  if [[ -z "$pager" ]]; then
+    command diff --color=auto "$@"
+    return
+  fi
+  command diff -u "$@" | delta
+  return $pipestatus[1]
+}
 alias grep='grep --color=auto'
 command_exists bat && alias cat="bat"
 
@@ -78,29 +97,12 @@ else
 fi
 
 # --- Docker ---
-# Load Docker utility functions
-source "$ZDOTDIR/lib/docker.zsh"
-
-# Docker aliases
-alias dc=dc-fn
+alias dc="docker compose"
 alias dcu="docker compose up -d"
 alias dcd="docker compose down"
-alias dcl=dcl-fn
+alias dcl="docker compose logs"
 dcre() { docker compose down "${@}" && docker compose up -d "${@}" && docker compose logs -f "${@}"; }
-alias dcr=dcr-fn
-alias dex=dex-fn
-alias di=di-fn
-alias dim="docker images"
-alias dip=dip-fn
-alias dl=dl-fn
-alias dnames=dnames-fn
 alias dps="docker ps"
-alias dpsa="docker ps -a"
-alias drmc=drmc-fn
-alias drmid=drmid-fn
-alias drun=drun-fn
-alias dsp="docker system prune --all"
-alias dsr=dsr-fn
 
 # Note: no manpath entry here — it would shadow manpath(1)
 for p in path fpath infopath; do
@@ -111,13 +113,10 @@ done
 # Cross-platform clipboard copy
 if is_macos; then
     alias clip='pbcopy'
-    alias clippaste='pbpaste'
 elif command_exists xclip; then
     alias clip='xclip -selection clipboard'
-    alias clippaste='xclip -selection clipboard -o'
 elif command_exists wl-copy; then
     alias clip='wl-copy'
-    alias clippaste='wl-paste'
 fi
 
 if alias clip &>/dev/null; then
@@ -136,8 +135,6 @@ fi
 # macOS-specific utilities
 if is_macos; then
     alias finder='cd $(osascript -e "tell application '\''Finder'\'' to POSIX path of (target of window 1 as alias)")'
-    alias hidedesktop="defaults write com.apple.finder CreateDesktop -bool false && killall Finder"
-    alias showdesktop="defaults write com.apple.finder CreateDesktop -bool true && killall Finder"
 fi
 
 # Homebrew-specific (available on both macOS and Linux if installed)

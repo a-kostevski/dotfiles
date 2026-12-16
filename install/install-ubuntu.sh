@@ -163,30 +163,6 @@ install_uv() {
   execute_cmd "curl -LsSf https://astral.sh/uv/install.sh | UV_NO_MODIFY_PATH=1 sh" || return 1
 }
 
-uv_command() {
-  if command_exists uv; then
-    command -v uv
-  elif [[ -x "$HOME/.local/bin/uv" ]]; then
-    echo "$HOME/.local/bin/uv"
-  elif [[ -n "${DRY_RUN:-}" ]]; then
-    # The installer is intentionally not executed in dry-run mode.
-    echo "uv"
-  else
-    dot_error "uv was not found after installation"
-    return 1
-  fi
-}
-
-# Install thefuck as a persistent command-line tool. It is lazy-loaded by
-# the Zsh configuration, so uvx's one-off execution model is unsuitable.
-install_thefuck() {
-  command_exists thefuck && return 0
-  dot_info "Installing thefuck..."
-  local uv_bin
-  uv_bin=$(uv_command) || return 1
-  execute_cmd "'$uv_bin' tool install thefuck" || return 1
-}
-
 # Create symbolic links for tools with different names on Ubuntu.
 create_tool_symlinks() {
   if command_exists fdfind && ! command_exists fd; then
@@ -219,7 +195,6 @@ install_ubuntu_packages() {
       run_optional_step "tree-sitter" retry 3 5 -- install_tree_sitter
       run_optional_step "eza" retry 3 5 -- install_eza
       run_optional_step "uv" retry 3 5 -- install_uv
-      run_optional_step "thefuck" retry 3 5 -- install_thefuck
       ;;
   esac
 

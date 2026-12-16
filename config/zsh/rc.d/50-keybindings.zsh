@@ -30,7 +30,6 @@ add-zsh-hook preexec _cursor_beam
 # History search
 bindkey -M vicmd '?' history-incremental-search-backward
 bindkey -M vicmd '/' history-incremental-search-forward
-bindkey -M viins '^R' history-incremental-pattern-search-backward
 bindkey -M viins '^S' history-incremental-pattern-search-forward
 
 # Beginning/End of line

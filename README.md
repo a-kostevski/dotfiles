@@ -128,7 +128,7 @@ the single source of truth read by `install/packages.sh`:
 
 Some entries are single-platform, so a tier is not installed identically on
 both OSes: `node` and the GNU userland (`coreutils`, `findutils`, `gnu-sed`,
-`grep`) are macOS-only via `brew`, while `thefuck` is Ubuntu-only.
+`grep`) are macOS-only via `brew`.
 
 **macOS**: `--install-packages` installs Homebrew (if missing), links
 `~/.config/homebrew/brew.env` from this repo *before* running `brew bundle`
@@ -139,7 +139,7 @@ from the selected tier and runs `brew bundle` against it.
 `apt-get install` of the tier's required packages (a failure here aborts, as
 system state is not yet mutated further). It then attempts optional,
 network-dependent extras — Neovim and the `tree-sitter` CLI (official release
-downloads), `eza` (HTTPS apt repo), `uv`, and `thefuck` — each retried on failure; failures there are summarized
+downloads), `eza` (HTTPS apt repo), and `uv` — each retried on failure; failures there are summarized
 at the end without aborting the rest of the install.
 
 ## Usage
@@ -261,7 +261,7 @@ dotfiles uninstall --yes        # skip the confirmation prompt
 ### Ubuntu
 - Required apt packages installed atomically, tiered by `--packages`
   (`--install-packages`)
-- Optional network extras (Neovim, tree-sitter, eza, uv, thefuck) retried and reported
+- Optional network extras (Neovim, tree-sitter, eza, uv) retried and reported
   without aborting the rest of the install
 - Compatibility aliases (fd, bat)
 - Security hardening (`--harden`): unattended upgrades, ufw default-deny
