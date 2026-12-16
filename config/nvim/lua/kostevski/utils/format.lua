@@ -9,6 +9,10 @@ local Format = setmetatable({}, {
 
 Format.formatters = {}
 
+--- Per-filetype rules for format on save: filetype -> fun(buf): boolean.
+--- Checked at save time, because .editorconfig is applied after FileType.
+Format.autoformat_rules = {}
+
 --- Registers a new formatter.
 --- @param formatter table: The formatter to register.
 function Format.register(formatter)
@@ -81,7 +85,11 @@ function Format.enabled(buf)
     return buf_autoformat
   end
 
-  return g_autoformat == nil or g_autoformat
+  if g_autoformat == false then
+    return false
+  end
+  local rule = Format.autoformat_rules[vim.bo[buf].filetype]
+  return rule == nil or rule(buf)
 end
 
 --- Enables or disables autoformatting for a buffer.
@@ -97,6 +105,10 @@ function Format.enable(buf, enable)
   else
     vim.g.autoformat = enable
     vim.b.autoformat = nil
+    -- An explicit toggle beats a filetype rule, in this buffer only
+    if enable and not Format.enabled() then
+      vim.b.autoformat = true
+    end
   end
 end
 

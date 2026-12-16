@@ -9,4 +9,4 @@
 --     python = { lsp_server = "pyright" },
 --   }
 
-return { enabled = { "lua", "terraform", "cpp" }, overrides = {} }
+return { enabled = { "lua", "terraform", "cpp", "shell", "python", "yaml" }, overrides = {} }

@@ -1,5 +1,23 @@
 local lang = require("kostevski.utils.lang")
 
+-- Same lookup as ruff: a pyproject.toml only counts with a [tool.ruff] table
+local function has_ruff_config(buf)
+  return vim.fs.root(buf, function(name, path)
+    if name == "ruff.toml" or name == ".ruff.toml" then
+      return true
+    end
+    if name ~= "pyproject.toml" then
+      return false
+    end
+    for line in io.lines(vim.fs.joinpath(path, name)) do
+      if line:find("^%s*%[tool%.ruff[%].]") then
+        return true
+      end
+    end
+    return false
+  end) ~= nil
+end
+
 return lang.register({
   name = "python",
   filetypes = { "python" },
@@ -27,52 +45,14 @@ return lang.register({
     "pytest.ini",
     ".pytest.ini",
   },
+  autoformat = has_ruff_config,
   formatters = {
-    list = { "black", "isort" },
-    tools = { "black", "isort" },
-    config = {
-      black = {
-        prepend_args = { "--line-length", "100" },
-        condition = function(self, ctx)
-          return vim.fn.executable("black") == 1
-        end,
-      },
-      isort = {
-        prepend_args = { "--profile", "black" },
-        condition = function(self, ctx)
-          return vim.fn.executable("isort") == 1
-        end,
-      },
-    },
+    list = { "ruff_format" },
+    tools = { "ruff" },
   },
   linters = {
-    list = { "ruff", "mypy" },
-    tools = { "ruff", "mypy" },
-    config = {
-      ruff = {
-        condition = function(ctx)
-          return vim.fn.executable("ruff") == 1
-        end,
-      },
-      mypy = {
-        args = { "--ignore-missing-imports" },
-        condition = function(ctx)
-          return vim.fn.executable("mypy") == 1
-        end,
-      },
-    },
-  },
-  dap = {
-    setup = function()
-      local path = require("mason-registry").get_package("debugpy"):get_install_path()
-      require("dap-python").setup(path .. "/venv/bin/python")
-    end,
-    adapters = {
-      python = {
-        type = "executable",
-        command = "debugpy-adapter",
-      },
-    },
+    list = { "ruff" },
+    tools = {},
   },
   treesitter_parsers = { "python", "requirements" },
   settings = {

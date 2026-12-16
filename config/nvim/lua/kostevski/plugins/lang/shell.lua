@@ -1,68 +1,40 @@
 local lang = require("kostevski.utils.lang")
 
+-- .editorconfig properties Neovim resolved for this file, if any set indentation
+local function has_indent_rule(buf)
+  local rules = vim.b[buf].editorconfig or {}
+  return rules.indent_style ~= nil or rules.indent_size ~= nil
+end
+
+-- sh and bash get bashls, which runs shellcheck itself. Neither supports zsh,
+-- so zsh only gets `zsh -n` (lsp/lint.lua).
 return lang.register({
   name = "shell",
-  filetypes = { "zsh", "sh" },
+  filetypes = { "sh", "bash", "zsh" },
   native_lsp = true, -- lsp/bashls.lua handles LSP config
-  root_markers = {
-    -- Zsh specific
-    ".zshrc",
-    ".zshenv",
-    ".zprofile",
-    ".zlogin",
-    ".zlogout",
-    ".zsh_history",
-    ".zcompdump",
-    -- Shell script indicators
-    ".shellcheckrc",
-    -- oh-my-zsh
-    ".oh-my-zsh",
-    "custom/plugins",
-    "custom/themes",
-    -- Project files
-    "Makefile",
-    "makefile",
-    -- CI/CD
-    ".gitlab-ci.yml",
-    ".github",
-    -- Version control
-    ".git",
-  },
   lsp_server = "bashls",
+  mason_packages = { "shellcheck" },
+  -- Without project settings shfmt would rewrite every script's indentation
+  autoformat = has_indent_rule,
   formatters = {
-    list = { "shfmt", "beautysh" },
-    tools = { "shfmt", "beautysh" },
+    list = { "shfmt" },
+    tools = { "shfmt" },
     config = {
       shfmt = {
-        prepend_args = { "-i", "2", "-ci", "-bn" },
+        -- Any formatting flag makes shfmt ignore .editorconfig
+        args = function(_, ctx)
+          local args = { "-filename", "$FILENAME" }
+          if not has_indent_rule(ctx.buf) then
+            local indent = vim.bo[ctx.buf].expandtab and ctx.shiftwidth or 0
+            vim.list_extend(args, { "-i", tostring(indent), "-ci" })
+            if vim.bo[ctx.buf].filetype == "zsh" then
+              vim.list_extend(args, { "-ln", "zsh" })
+            end
+          end
+          return args
+        end,
       },
     },
   },
-  linters = {
-    list = { "shellcheck", "zsh" },
-    tools = { "shellcheck" },
-    config = {
-      shellcheck = {
-        args = { "--format", "json", "-x", "-s", "bash", "-" },
-      },
-    },
-  },
-  treesitter_parsers = { "bash" }, -- Note: zsh uses bash parser
-  settings = {
-    expandtab = true,
-    shiftwidth = 2,
-    tabstop = 2,
-    softtabstop = 2,
-  },
-  additional_plugins = {
-    -- Zsh specific plugins
-    {
-      "zsh-users/zsh-syntax-highlighting",
-      optional = true,
-    },
-    {
-      "zsh-users/zsh-autosuggestions",
-      optional = true,
-    },
-  },
+  treesitter_parsers = { "bash", "zsh" },
 })

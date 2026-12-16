@@ -136,6 +136,7 @@ end
 ---@field root_markers? (string|string[])[] Root markers for LSP and project detection (Neovim 0.11+)
 ---@field lsp_server? string|{name:string, config:table} LSP server name or detailed config
 ---@field formatters? {list:string[], tools:string[], by_ft?:table<string, string[]>, config?:table} Formatter configuration for conform.nvim
+---@field autoformat? fun(buf:number):boolean Whether to format this buffer on save (default: always)
 ---@field linters? {list:string[], tools:string[], by_ft?:table<string, string[]>, config?:table} Linter configuration for nvim-lint
 ---@field dap? {adapters:table, configurations:table} Debug Adapter Protocol configuration
 ---@field treesitter_parsers? string[] Treesitter parser names to install
@@ -212,6 +213,12 @@ function M.register(def)
         end
       end,
     })
+  end
+
+  if def.autoformat then
+    for _, ft in ipairs(def.filetypes) do
+      Utils.format.autoformat_rules[ft] = def.autoformat
+    end
   end
 
   -- Mason packages installation

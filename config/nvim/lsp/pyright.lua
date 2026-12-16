@@ -31,15 +31,17 @@ return {
       analysis = {
         autoSearchPaths = true,
         useLibraryCodeForTypes = true,
-        diagnosticMode = "workspace",
+        diagnosticMode = "openFilesOnly",
       },
-      venvPath = ".", -- Look for virtual environments in the workspace root
-      pythonPath = ".venv/bin/python", -- Path to Python interpreter in the venv
     },
   },
   before_init = function(_, config)
     local root = config.root_dir or vim.fn.getcwd()
-    config.settings.python.pythonPath = vim.fs.joinpath(root, ".venv", "bin", "python")
+    local python = vim.fs.joinpath(root, ".venv", "bin", "python")
+    -- Without a .venv, pyright picks the python on PATH
+    if vim.fn.executable(python) == 1 then
+      config.settings.python.pythonPath = python
+    end
   end,
   on_attach = function(client, bufnr)
     vim.api.nvim_buf_create_user_command(bufnr, "LspPyrightOrganizeImports", function()

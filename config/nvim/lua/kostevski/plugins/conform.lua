@@ -30,13 +30,11 @@ return {
           lsp_format = "fallback",
         },
         formatters_by_ft = {
-          bash = { "shfmt" },
           css = { "prettierd" },
           lua = { "stylua" },
           html = { "prettierd" },
           javascript = { "prettierd" },
           markdown = { "prettierd" },
-          sh = { "shfmt" },
         },
         formatters = {
           injected = {
@@ -50,9 +48,6 @@ return {
               javascript = "js",
               rust = "rs",
             },
-          },
-          shfmt = {
-            prepend_args = { "-i", "2", "-ci" },
           },
         },
       }
