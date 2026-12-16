@@ -1,6 +1,5 @@
 return {
   "smart-splits-nvim/smart-splits.nvim",
-  version = "^3.0.0",
   -- Must load at startup: kitty.conf hands Alt-h/j/k/l to Neovim only once the
   -- kitty backend has set the IS_NVIM user variable
   lazy = false,

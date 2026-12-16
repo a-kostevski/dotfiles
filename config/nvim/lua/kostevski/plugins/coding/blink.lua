@@ -1,11 +1,15 @@
 return {
   {
     "saghen/blink.cmp",
-    version = "1.*",
+    -- Compiles the Rust fuzzy matcher (needs cargo); without it blink warns and
+    -- falls back to its Lua matcher. Rebuild with `gb` in :Lazy.
+    build = function()
+      require("blink.cmp").build():pwait()
+    end,
     dependencies = {
+      "saghen/blink.lib",
       {
         "L3MON4D3/LuaSnip",
-        version = "v2.*",
         build = "make install_jsregexp",
         dependencies = {
           {
@@ -115,8 +119,11 @@ return {
         min_keyword_length = 1,
       },
       cmdline = {
-        sources = { "path", "buffer", "cmdline" },
+        sources = { default = { "path", "buffer", "cmdline" } },
       },
+      -- On by default in v2, with the insert-mode keymap: <C-e>/<C-y> have no
+      -- fallback there and would never reach programs in terminal buffers.
+      term = { enabled = false },
       snippets = {
         preset = "luasnip",
       },
