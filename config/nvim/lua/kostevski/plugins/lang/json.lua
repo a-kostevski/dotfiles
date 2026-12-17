@@ -53,9 +53,14 @@ return lang.register({
     "keybindings.json",
   },
   lsp_server = "jsonls",
+  -- Reformatting on save makes noisy diffs; :Format still works
+  autoformat = function()
+    return false
+  end,
   formatters = {
-    list = { "jq" },
-    tools = { "jq" },
+    -- prettierd, not jq: jq cannot parse comments in jsonc
+    list = { "prettierd" },
+    tools = { "prettierd" },
   },
   treesitter_parsers = { "json" },
   additional_plugins = {

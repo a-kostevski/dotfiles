@@ -26,7 +26,7 @@ file rewriting code the project never asked to have formatted.
 |---|---|
 | sh, bash, zsh | `.editorconfig` sets indentation for the file |
 | python | `ruff.toml`, `.ruff.toml` or `[tool.ruff]` applies |
-| yaml | Never |
+| yaml, json, jsonc | Never |
 | Others | Always, as before |
 
 `:Format` ignores these rules. `<leader>tf` overrides them in the current
