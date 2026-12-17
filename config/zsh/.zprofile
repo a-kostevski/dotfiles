@@ -9,7 +9,7 @@ if [[ -x /usr/libexec/path_helper ]]; then
 fi
 
 # Next, set up Homebrew
-if [ -z $HOMEBREW_PREFIX ]; then
+if [[ -z $HOMEBREW_PREFIX ]]; then
    if [[ $CPUTYPE == arm64 ]]; then
       HOMEBREW_PREFIX="/opt/homebrew"
    else
@@ -18,7 +18,7 @@ if [ -z $HOMEBREW_PREFIX ]; then
 fi
 
 # Cache brew shellenv for faster startup
-if [ -x $HOMEBREW_PREFIX/bin/brew ]; then
+if [[ -x $HOMEBREW_PREFIX/bin/brew ]]; then
    local brew_cache="$XDG_CACHE_HOME/zsh/brew_shellenv"
    local brew_bin="$HOMEBREW_PREFIX/bin/brew"
 
