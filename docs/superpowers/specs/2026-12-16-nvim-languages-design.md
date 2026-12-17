@@ -1,11 +1,11 @@
-# Neovim: shell, Python and YAML
+# Neovim: language support
 
 Date: 2026-12-16. Status: implemented.
 
 ## Goal
 
-Language servers and diagnostics for shell, Python and YAML, without saving a
-file rewriting code the project never asked to have formatted.
+Language servers and diagnostics for the languages in daily use. Saving does not
+reformat shell, Python, YAML or JSON the project never asked to have formatted.
 
 ## Decisions
 
@@ -17,6 +17,10 @@ file rewriting code the project never asked to have formatted.
 | Python | pyright for types, ruff for linting and formatting; no black, isort, mypy |
 | Python environment | `.venv` only when it exists; diagnostics for open files only |
 | YAML | yamlls with SchemaStore; Home Assistant, ESPHome and Compose tags allowed |
+| JSON | jsonls with SchemaStore; prettierd, because jq cannot parse jsonc comments |
+| Markdown | marksman; prettierd; markdownlint without MD013 unless the project sets it |
+| JavaScript, TypeScript | One module: ts_ls, prettierd, eslint_d; no debug adapter |
+| TOML | tombi for server and formatting; nvim-lspconfig deprecates taplo |
 
 ## Format on save
 

@@ -3,26 +3,11 @@ local lang = require("kostevski.utils.lang")
 return lang.register({
   name = "toml",
   filetypes = { "toml" },
-  root_markers = {
-    -- Rust
-    "Cargo.toml",
-    "rustfmt.toml",
-    ".cargo/config.toml",
-    -- Python
-    "pyproject.toml",
-    "poetry.toml",
-    "pdm.toml",
-    -- General configs
-    "taplo.toml",
-    ".taplo.toml",
-    "starship.toml",
-    "config.toml",
-    "settings.toml",
-  },
-  lsp_server = "taplo",
+  root_markers = { "tombi.toml", "pyproject.toml", ".git" },
+  lsp_server = "tombi",
   formatters = {
-    list = { "taplo" },
-    tools = { "taplo" },
+    list = { "tombi" },
+    tools = { "tombi" },
   },
   treesitter_parsers = { "toml" },
 })
