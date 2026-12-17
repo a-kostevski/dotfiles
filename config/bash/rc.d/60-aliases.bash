@@ -90,14 +90,25 @@ alias vim="nvim"
 command_exists zotify && alias zotify='zotify --config-location "${XDG_CONFIG_HOME:-$HOME}/zotify/zconfig.json"'
 
 # --- ls ---
+# ls shows hidden files, one per line; columns when the list is taller than the screen
+_ls_auto() {
+    if [[ -t 1 ]]; then
+        local rows
+        rows=$(_ls_cmd -1 "$@" 2>/dev/null | wc -l)
+        (( rows <= ${LINES:-24} - 2 )) && set -- -1 "$@"
+    fi
+    _ls_cmd "$@"
+}
+alias ls="_ls_auto"
 if command_exists eza; then
-    alias ls="eza --git --icons --group-directories-first"
+    _ls_cmd() { command eza -a --icons --group-directories-first "$@"; }
     alias la="eza -a --git --icons --group-directories-first"
     alias ll="eza -ahlF --git --icons --group-directories-first"
     alias lt="eza --tree --level=2 --group-directories-first"
 else
-    alias la="ls -A"
-    alias ll="ls -ahlF"
+    _ls_cmd() { command ls -A "$@"; }
+    alias la="command ls -A"
+    alias ll="command ls -ahlF"
 fi
 
 # --- Docker ---
