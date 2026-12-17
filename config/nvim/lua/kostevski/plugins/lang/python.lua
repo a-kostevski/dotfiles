@@ -31,7 +31,6 @@ return lang.register({
     "requirements*.txt",
     "Pipfile",
     "Pipfile.lock",
-    "poetry.lock",
     "pdm.lock",
     "pixi.lock",
     "uv.lock",
