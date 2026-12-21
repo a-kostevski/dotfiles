@@ -24,12 +24,12 @@ typealias MsgSendPtr = @convention(c) (AnyObject, Selector, UnsafeMutableRawPoin
 // corrupting the heap. The offsets below were confirmed by sentinel-probing
 // the real framework:
 //
-//   +0  active               currently tinting (schedule OR manual override)
-//   +1  enabled              manual override, what setEnabled: writes
+//   +0  active               currently tinting; what setActive: writes
+//   +1  enabled              "on until tomorrow" flag, what setEnabled: writes
 //   +2  sunSchedulePermitted
-//   +4  mode                 0 = manual, 1 = scheduled
-//   +8  schedule from        hour, then minute at +12
-//   +16 schedule to          hour, then minute at +20
+//   +4  mode                 0 = off, 1 = sunset to sunrise, 2 = custom
+//   +8  schedule from        hour, then minute at +12 (custom mode only;
+//   +16 schedule to          hour, then minute at +20  stale otherwise)
 //   +24 disableFlags
 //   +32 available
 private let STATUS_SIZE = 64 // generous: never let the framework write past us
@@ -67,18 +67,20 @@ func readStatus() -> BlueLightStatus {
     return s
 }
 
-func setEnabled(_ on: Bool) {
-    let sel = NSSelectorFromString("setEnabled:")
+// setActive: switches the tint now, including off in the middle of a
+// schedule. setEnabled: only writes the "on until tomorrow" flag, which a
+// running schedule ignores, so `off` after sunset did nothing.
+func setActive(_ on: Bool) {
+    let sel = NSSelectorFromString("setActive:")
     let impl = class_getMethodImplementation(type(of: client), sel)
     let fn = unsafeBitCast(impl, to: MsgSendBool.self)
     _ = fn(client, sel, on)
 }
 
-// Report what the screen is actually doing, not what we asked for. A schedule
-// can hold Night Shift on after the manual override is cleared, and callers
-// need to see that rather than a false success.
+// Report what the screen is actually doing, not what we asked for, so a
+// call that did not take shows up as a mismatch rather than a false success.
 func applyAndReport(_ on: Bool) -> String {
-    setEnabled(on)
+    setActive(on)
     usleep(300_000)
     return readStatus().active ? "on" : "off"
 }
@@ -111,7 +113,11 @@ case "info":
     print("active=\(s.active ? "on" : "off")")
     print("enabled=\(s.enabled ? "on" : "off")")
     print("mode=\(s.mode)")
-    print("schedule=\(String(format: "%02d:%02d-%02d:%02d", s.fromHour, s.fromMinute, s.toHour, s.toMinute))")
+    switch s.mode {
+    case 1: print("schedule=sunset-sunrise")
+    case 2: print("schedule=\(String(format: "%02d:%02d-%02d:%02d", s.fromHour, s.fromMinute, s.toHour, s.toMinute))")
+    default: print("schedule=none")
+    }
     print("available=\(s.available ? "yes" : "no")")
 case "temp":
     if args.count > 2, let v = Int(args[2]), (0...100).contains(v) {

@@ -97,9 +97,8 @@ get_info() {
   run_helper info | sed -n "s/^$1=//p"
 }
 
-# Report the state actually achieved. setEnabled only writes the manual
-# override; an active schedule can hold Night Shift on regardless, and saying
-# "disabled" when the screen is still warm would be a lie.
+# Report the state actually achieved; saying "disabled" when the screen is
+# still warm would be a lie.
 report_result() {
   local want="$1" got="$2"
 
@@ -118,7 +117,7 @@ report_result() {
 
   local sched
   sched=$(get_info schedule)
-  echo "  ${YELLOW}Manual override set to ${want}, but a schedule (${sched}) is holding Night Shift ${got}${RESET}"
+  echo "  ${YELLOW}Asked for ${want}, but Night Shift is still ${got} (schedule: ${sched})${RESET}"
 }
 
 # Cancel any existing timer (only if it is verifiably ours)
