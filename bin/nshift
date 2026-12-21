@@ -97,8 +97,7 @@ get_info() {
   run_helper info | sed -n "s/^$1=//p"
 }
 
-# Report the state actually achieved; saying "disabled" when the screen is
-# still warm would be a lie.
+# Report the state read back after the change, not the one asked for.
 report_result() {
   local want="$1" got="$2"
 
@@ -217,7 +216,7 @@ EOF
 
 # Show status formatted
 show_status() {
-  local state override mode sched
+  local state mode sched
   state=$(get_status)
 
   if [[ "$state" == "on" ]]; then
@@ -226,13 +225,7 @@ show_status() {
     echo "Night Shift: ${BLUE}OFF${RESET}"
   fi
 
-  # Distinguish "on because you turned it on" from "on because of a schedule",
-  # which is otherwise invisible and makes `off` look broken.
-  override=$(get_info enabled)
   mode=$(get_info mode)
-  if [[ -n "$override" ]]; then
-    echo "Override:    ${override}"
-  fi
   if [[ "$mode" != "0" ]]; then
     sched=$(get_info schedule)
     echo "Schedule:    ${sched}"
@@ -318,7 +311,6 @@ main() {
     toggle)
       cancel_timer
       local want after
-      # Base the flip on what the screen is doing, not on the manual override.
       [[ "$(get_status)" == "on" ]] && want="off" || want="on"
       after=$(run_helper toggle)
       report_result "$want" "$after"

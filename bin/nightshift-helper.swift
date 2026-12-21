@@ -24,8 +24,11 @@ typealias MsgSendPtr = @convention(c) (AnyObject, Selector, UnsafeMutableRawPoin
 // corrupting the heap. The offsets below were confirmed by sentinel-probing
 // the real framework:
 //
-//   +0  active               currently tinting; what setActive: writes
-//   +1  enabled              "on until tomorrow" flag, what setEnabled: writes
+//   +0  active               master gate for the whole effect, normally 1.
+//                            NEVER write it: setActive:(false) suppresses Night
+//                            Shift everywhere, Control Center included.
+//   +1  enabled              the tint itself: what Control Center and the
+//                            schedule flip, and what setEnabled: writes
 //   +2  sunSchedulePermitted
 //   +4  mode                 0 = off, 1 = sunset to sunrise, 2 = custom
 //   +8  schedule from        hour, then minute at +12 (custom mode only;
@@ -67,22 +70,19 @@ func readStatus() -> BlueLightStatus {
     return s
 }
 
-// setActive: switches the tint now, including off in the middle of a
-// schedule. setEnabled: only writes the "on until tomorrow" flag, which a
-// running schedule ignores, so `off` after sunset did nothing.
-func setActive(_ on: Bool) {
-    let sel = NSSelectorFromString("setActive:")
+func setEnabled(_ on: Bool) {
+    let sel = NSSelectorFromString("setEnabled:")
     let impl = class_getMethodImplementation(type(of: client), sel)
     let fn = unsafeBitCast(impl, to: MsgSendBool.self)
     _ = fn(client, sel, on)
 }
 
-// Report what the screen is actually doing, not what we asked for, so a
-// call that did not take shows up as a mismatch rather than a false success.
+// Report the state read back, not what we asked for, so a call that did not
+// take shows up as a mismatch rather than a false success.
 func applyAndReport(_ on: Bool) -> String {
-    setActive(on)
+    setEnabled(on)
     usleep(300_000)
-    return readStatus().active ? "on" : "off"
+    return readStatus().enabled ? "on" : "off"
 }
 
 func getStrength() -> Int {
@@ -106,8 +106,8 @@ let args = CommandLine.arguments
 switch args.count > 1 ? args[1] : "status" {
 case "on":     print(applyAndReport(true))
 case "off":    print(applyAndReport(false))
-case "toggle": print(applyAndReport(!readStatus().active))
-case "status": print(readStatus().active ? "on" : "off")
+case "toggle": print(applyAndReport(!readStatus().enabled))
+case "status": print(readStatus().enabled ? "on" : "off")
 case "info":
     let s = readStatus()
     print("active=\(s.active ? "on" : "off")")
