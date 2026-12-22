@@ -6,9 +6,11 @@ shopt -s histverify              # Do not execute immediately upon history expan
 
 # bash does not create HISTFILE's parent directory
 [[ -d "${XDG_STATE_HOME:-$HOME/.local/state}/bash" ]] || command mkdir -p -m 0700 "${XDG_STATE_HOME:-$HOME/.local/state}/bash"
-export HISTFILE=$XDG_STATE_HOME/bash/history
-export HISTSIZE=110000
-export HISTFILESIZE=100000
+# Not exported (declare +x also undoes an inherited export): a child shell
+# would otherwise write to this file
+declare +x HISTFILE=$XDG_STATE_HOME/bash/history
+declare +x HISTSIZE=110000
+declare +x HISTFILESIZE=100000
 export HISTTIMEFORMAT='%F %T '   # Record a timestamp for each command.
 # ignorespace: do not record an event starting with a space.
 # erasedups:   delete an old recorded event if a new event is a duplicate.

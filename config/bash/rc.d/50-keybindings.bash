@@ -14,8 +14,8 @@ fi
 # History search
 bind -m vi-insert '"\C-r": reverse-search-history'
 bind -m vi-insert '"\C-s": forward-search-history'
-bind -m vi-command '"?": reverse-search-history'
-bind -m vi-command '"/": forward-search-history'
+bind -m vi-command '"/": reverse-search-history'
+bind -m vi-command '"?": forward-search-history'
 
 # Beginning/End of line
 bind -m vi-insert '"\C-a": beginning-of-line'

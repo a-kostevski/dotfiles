@@ -148,7 +148,10 @@ fi
 
 # macOS-specific utilities
 if is_macos; then
-    alias finder='cd $(osascript -e "tell application '\''Finder'\'' to POSIX path of (target of window 1 as alias)")'
+    finder() {
+        local dir
+        dir="$(osascript -e 'tell application "Finder" to POSIX path of (target of window 1 as alias)')" && cd "$dir" || return
+    }
 fi
 
 # Homebrew-specific (available on both macOS and Linux if installed)
@@ -162,7 +165,8 @@ if command_exists gs; then
     alias mergepdf="gs -q -dNOPAUSE -dBATCH -sDEVICE=pdfwrite -sOutputFile=_merged.pdf"
 fi
 
-alias reload='[[ $SHLVL -eq 1 ]] && exec bash || echo "Warning: Not reloading in subshell (level $SHLVL)"'
+# Login shell with the env guard cleared, so env and PATH are rebuilt too
+alias reload='exec env -u _BASH_ENV_SOURCED bash -l'
 
 # --- Profiling ---
 alias bashtime='for i in {1..10}; do time bash -i -c exit; done'

@@ -9,7 +9,6 @@ shopt -s dirspell 2>/dev/null    # Correct spelling during directory completion 
 # --- Expansion and globbing ---
 shopt -s extglob                 # Use extended globbing syntax.
 shopt -s globstar 2>/dev/null    # ** matches recursively (bash 4+).
-shopt -s nocaseglob              # Perform case-insensitive globbing.
 
 # --- I/O ---
 shopt -s checkwinsize            # Update LINES/COLUMNS after each command.
