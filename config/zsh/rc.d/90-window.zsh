@@ -1,17 +1,17 @@
 # https://github.com/holman/dotfiles/blob/master/zsh/window.zsh
+# title <short> <long>: both are printed literally. Never pass them through
+# print -P: with prompt_subst it would execute any $(...) in the command text.
 function title() {
-    local a
-    # escape '%' chars in $1, make nonprintables visible
-    a=${(V)1//\%/\%\%}
-    # Truncate command, and join lines.
-    a=$(print -Pn "%40>...>$a" | tr -d "\n")
+    # make nonprintables visible
+    local a=${(V)1} b=${(V)2}
+    (( $#a > 40 )) && a="${a[1,37]}..."
 
     case $TERM in
     screen* | tmux*)
-        print -Pn "\ek$a\e\\" # screen/tmux window title (in ^A")
+        print -rn -- $'\ek'"$a"$'\e\\' # screen/tmux window title (in ^A")
         ;;
     xterm* | rxvt)
-        print -Pn "\e]2;$2\a" # plain xterm title
+        print -rn -- $'\e]2;'"$b"$'\a' # plain xterm title
         ;;
     esac
 }
@@ -19,8 +19,8 @@ function title() {
 # Kitty's shell integration manages titles itself; only hook these elsewhere
 if [[ -z "$KITTY_INSTALLATION_DIR" ]]; then
     autoload -Uz add-zsh-hook
-    _title_precmd() { title "zsh" "%m: %~" }
-    _title_preexec() { title "$1" "%m: $1" }
+    _title_precmd() { title "zsh" "${(%):-%m: %~}" }
+    _title_preexec() { title "$1" "${(%):-%m}: $1" }
     add-zsh-hook precmd _title_precmd
     add-zsh-hook preexec _title_preexec
 fi

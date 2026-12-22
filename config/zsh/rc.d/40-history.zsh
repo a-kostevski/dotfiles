@@ -11,7 +11,9 @@ setopt share_history             # Share history between all sessions.
 
 # zsh does not create HISTFILE's parent directory
 [[ -d "${XDG_STATE_HOME:-$HOME/.local/state}/zsh" ]] || command mkdir -p -m 0700 "${XDG_STATE_HOME:-$HOME/.local/state}/zsh"
-export HISTFILE=$XDG_STATE_HOME/zsh/zhistory
-export HISTSIZE=110000
-export SAVEHIST=100000
+# Not exported (+x also undoes an inherited export): a child bash would
+# otherwise write to zsh's history file
+typeset +x HISTFILE=$XDG_STATE_HOME/zsh/zhistory
+typeset +x HISTSIZE=110000
+typeset +x SAVEHIST=100000
 HISTORY_IGNORE="(ll|ls|cd|cd -|pwd|exit|date)"

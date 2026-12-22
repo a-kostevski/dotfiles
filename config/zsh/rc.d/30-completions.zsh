@@ -4,9 +4,7 @@ setopt always_to_end        # Move the cursor to the end of the line when accept
 setopt auto_menu            # Automatically use menu completion.
 setopt auto_param_slash     # When completing a directory name, add a slash.
 setopt auto_remove_slash    # Intelligently remove the trailing slash from a completed directory name.
-setopt complete_aliases     # Complete aliases when the _expand_alias completer is used.
 setopt complete_in_word     # Complete from both ends of a word.
-setopt no_case_glob         # Perform case-insensitive globbing.
 setopt no_flow_control      # Disable flow control.
 setopt no_list_beep         # Don't beep.
 setopt list_packed          # Packed list.
@@ -56,7 +54,7 @@ _comp_options+=(globdots)
 
 # --- Set up ---
 # Define completers
-zstyle ':completion:*' completer _expand _complete _match _approximate
+zstyle ':completion:*' completer _expand _complete _ignored _match _approximate
 
 # General completion settings
 # Menu selection only on second Tab (auto_menu); nothing is preselected on first Tab
@@ -92,8 +90,8 @@ zstyle ':completion:*' keep-prefix true
 zstyle ':completion:*:functions' ignored-patterns '(_*|pre(cmd|exec))'
 # Filter duplicate entries
 zstyle ':completion:*' ignore-duplicates true
-# Filter junk files
-zstyle ':completion:*' file-ignore '*.o' '*.pyc' '*~' '#*#' '.DS_Store' '*.class' '*.jar' '*.war' '*.ear' '*.zip' '*.tar' '*.gz' '*.tgz' '*.rar' '*.7z' '*.exe' '*.dll' '*.so' '*.dylib' '*.a' '*.lib' '*.obj' '*.o' '*.obj' '*.pdb' '*.idb' '*.ilk' '*.exp' '*.suo' '*.sdf' '*.opensdf' '*.ncb' '*.plg' '*.bsc' '*.aps' '*.res' '*.opt' '*.pch' '*.ipch' '*.iobj' '*.ilk' '*.log' '*.tlog' '*.lastbuildstate' '*.bin' '*.bak' '*.tmp' '*.temp' '*.old' '*.orig' '*.swp' '*.bak' '*.BAK' '*.tmp' '*.TMP' '*.temp' '*.TEMP' '*.old' '*.OLD' '*.orig' '*.ORIG' '*.swp' '*.swo' '*.swn' '*.DS_Store'
+# Hide junk files; the _ignored completer offers them when nothing else matches
+zstyle ':completion:*:*files' ignored-patterns '*?.(o|obj|pyc|class|pdb|idb|ilk|pch|ipch|iobj|tlog|bak|tmp|temp|old|orig|sw[nop])' '*?\~' '\#*\#' '(*/|).DS_Store'
 
 # Approximate completion
 zstyle ':completion:*:approximate:*' max-errors 1 numeric

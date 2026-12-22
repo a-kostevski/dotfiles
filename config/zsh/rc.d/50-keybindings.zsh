@@ -28,8 +28,8 @@ _cursor_beam() { echo -ne '\e[5 q' }
 add-zsh-hook preexec _cursor_beam
 
 # History search
-bindkey -M vicmd '?' history-incremental-search-backward
-bindkey -M vicmd '/' history-incremental-search-forward
+bindkey -M vicmd '/' history-incremental-search-backward
+bindkey -M vicmd '?' history-incremental-search-forward
 bindkey -M viins '^S' history-incremental-pattern-search-forward
 
 # Beginning/End of line

@@ -98,11 +98,13 @@ _ls_auto() {
 alias ls="_ls_auto"
 if command_exists eza; then
     _ls_cmd() { command eza -a --icons --group-directories-first "$@"; }
+    compdef _ls_auto=eza
     alias la="eza -a --git --icons --group-directories-first"
     alias ll="eza -ahlF --git --icons --group-directories-first"
     alias lt="eza --tree --level=2 --group-directories-first"
 else
     _ls_cmd() { command ls -A "$@"; }
+    compdef _ls_auto=ls
     alias la="command ls -A"
     alias ll="command ls -ahlF"
 fi
@@ -145,7 +147,10 @@ fi
 
 # macOS-specific utilities
 if is_macos; then
-    alias finder='cd $(osascript -e "tell application '\''Finder'\'' to POSIX path of (target of window 1 as alias)")'
+    finder() {
+        local dir
+        dir="$(osascript -e 'tell application "Finder" to POSIX path of (target of window 1 as alias)')" && cd "$dir"
+    }
 fi
 
 # Homebrew-specific (available on both macOS and Linux if installed)
@@ -159,7 +164,8 @@ if command_exists gs; then
     alias mergepdf="gs -q -dNOPAUSE -dBATCH -sDEVICE=pdfwrite -sOutputFile=_merged.pdf"
 fi
 
-alias reload='[[ $SHLVL -eq 1 ]] && exec zsh || echo "Warning: Not reloading in subshell (level $SHLVL)"'
+# Login shell, so PATH is rebuilt too
+alias reload='exec zsh -l'
 
 # --- Profiling ---
 alias zshtimeprofile="time ZSH_PROFILING=true zsh -i -c exit;"

@@ -1,5 +1,7 @@
 export SHELL_SESSIONS_DISABLE=1
 
+typeset -a _inherited_path=($path)
+
 # macOS only: clear MANPATH so path_helper rebuilds it from /etc/manpaths.
 # Do not export an empty MANPATH elsewhere (it breaks man-db's own derivation).
 if [[ -x /usr/libexec/path_helper ]]; then
@@ -39,5 +41,11 @@ for config_file in $ZDOTDIR/profile.d/*.zsh(N); do
 done
 
 typeset -U PATH path
+# A nested shell keeps the order it inherited, so an active venv or direnv
+# stays first. ~/.local/bin marks a PATH that was already built here.
+if [[ ! -o login ]] && (( ${_inherited_path[(Ie)$HOME/.local/bin]} )); then
+   path=($_inherited_path $path)
+fi
+unset _inherited_path
 typeset -U FPATH fpath
 

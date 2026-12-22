@@ -106,12 +106,23 @@ if command_exists op; then
   fi
 fi
 
-## uv and uvx completions - lazy load
-if command_exists uv; then
+## docker - Docker Desktop doesn't put its completion on fpath
+if command_exists docker && (( ! $+_comps[docker] )); then
+  local docker_cache="$XDG_CACHE_HOME/zsh/docker_completion"
+  local docker_bin="$(command -v docker)"
+  if [[ ! -s "$docker_cache" ]] || [[ "$docker_bin" -nt "$docker_cache" ]]; then
+    mkdir -p "${docker_cache:h}"
+    docker completion zsh > "$docker_cache" 2>/dev/null || rm -f "$docker_cache"
+  fi
+  [[ -s "$docker_cache" ]] && source "$docker_cache"
+fi
+
+## uv and uvx completions - Homebrew installs them; lazy load elsewhere
+if command_exists uv && (( ! $+_comps[uv] )); then
   _lazy_load_cmd uv 'eval "$(uv generate-shell-completion zsh)"'
 fi
 
-if command_exists uvx; then
+if command_exists uvx && (( ! $+_comps[uvx] )); then
   _lazy_load_cmd uvx 'eval "$(uvx --generate-shell-completion zsh)"'
 fi
 
@@ -124,6 +135,12 @@ _plug_clone "zsh-users/zsh-completions"
 ## zsh-autosuggestions
 export ZSH_AUTOSUGGEST_STRATEGY=(history completion)
 export ZSH_AUTOSUGGEST_BUFFER_MAX_SIZE=20
+# The plugin's defaults, plus the vi operators: once wrapped they obey
+# KEYTIMEOUT, which breaks cs/ds/ys (50-keybindings.zsh) at typing speed
+typeset -ga ZSH_AUTOSUGGEST_IGNORE_WIDGETS=(
+  orig-\* beep run-help set-local-history which-command yank yank-pop zle-\*
+  vi-change vi-delete vi-yank
+)
 _plug_load "zsh-users/zsh-autosuggestions"
 
 ## zsh-syntax-highlighting - must load after autosuggestions (it wraps
@@ -138,6 +155,4 @@ if command_exists zoxide; then
   export _ZO_DATA_DIR=$XDG_DATA_HOME/zoxide
   eval "$(zoxide init zsh --cmd cd)"
   alias z=cd
-  # complete_aliases is set, so the alias needs its own completion
-  (( $+functions[__zoxide_z_complete] )) && compdef __zoxide_z_complete z
 fi
