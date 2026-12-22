@@ -3,7 +3,7 @@
 #######################################
 # Script Name: nshift
 # Description: Control macOS Night Shift from the command line
-# Usage: nshift [on|off|toggle|status|for [hours]|temp [0-100]]
+# Usage: nshift [on|off|toggle|status|info|for [hours]|temp [0-100]]
 # Requires: Swift (Xcode Command Line Tools)
 #######################################
 
@@ -193,6 +193,7 @@ ${YELLOW}COMMANDS:${RESET}
     off             Disable Night Shift
     toggle          Toggle Night Shift (default if no command given)
     status          Show current Night Shift status
+    info            Print the raw state as key=value lines, for scripts
     for [HOURS]     Enable for HOURS hours (default: ${DEFAULT_HOURS})
     temp [0-100]    Set color temperature
     cancel          Cancel any scheduled auto-disable timer
@@ -317,6 +318,9 @@ main() {
       ;;
     status)
       show_status
+      ;;
+    info)
+      run_helper info
       ;;
     for)
       enable_for_duration "${args[1]:-$DEFAULT_HOURS}"

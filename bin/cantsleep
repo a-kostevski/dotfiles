@@ -42,6 +42,7 @@ APPLIED=()
 SKIPPED=()
 SAVED_BRIGHTNESS=""
 SAVED_NIGHTSHIFT=""
+SAVED_SCHEDULE=""
 
 # Color setup (if supported)
 if command -v tput >/dev/null 2>&1 && [[ -t 1 ]]; then
@@ -92,6 +93,7 @@ state_write() {
   {
     printf 'prev_brightness=%s\n' "${1:-}"
     printf 'prev_nightshift=%s\n' "${2:-}"
+    printf 'prev_schedule=%s\n' "${3:-}"
   } >"$STATE_FILE"
 }
 
@@ -148,8 +150,7 @@ nightshift_set() {
     return 0
   fi
 
-  # setEnabled only writes the manual override; a schedule can hold Night
-  # Shift on regardless. Report what the screen is doing, not what we asked.
+  # Report what the screen is doing, not what we asked for.
   local got
   case "$(nightshift_status || true)" in
     ON) got="on" ;;
@@ -164,31 +165,25 @@ nightshift_set() {
       APPLIED+=("Night Shift $want")
     fi
   else
-    APPLIED+=("Night Shift override $want (schedule holds it $got)")
+    SKIPPED+=("Night Shift (asked for $want, still $got)")
   fi
 }
 
-# Record Night Shift's manual override before entering, so exiting restores it
-# rather than forcing it off — it has its own schedule we must not clobber.
-#
-# Deliberately the override and not the visible state: if a schedule is holding
-# Night Shift on while the override is off, saving the visible "on" would set
-# an override on exit that outlives the schedule window, leaving the screen
-# warm all night.
+# Record Night Shift's state and what its schedule wanted before entering, so
+# exiting can restore it.
 nightshift_remember() {
-  local now
+  local info
   SAVED_NIGHTSHIFT=""
+  SAVED_SCHEDULE=""
   [[ "$DO_NIGHTSHIFT" == true ]] || return 0
 
-  now=$(nightshift_override || true)
-  case "$now" in
-    on) SAVED_NIGHTSHIFT="on" ;;
-    off) SAVED_NIGHTSHIFT="off" ;;
-  esac
+  info=$(nightshift_info || true)
+  SAVED_NIGHTSHIFT=$(info_get enabled "$info")
+  SAVED_SCHEDULE=$(info_get scheduled "$info")
 }
 
 nightshift_restore() {
-  local prev="$1"
+  local prev="$1" prev_schedule="$2" schedule
   [[ "$DO_NIGHTSHIFT" == true ]] || return 0
 
   # No record (state lost, or entered with --no-nightshift): turning it off
@@ -196,6 +191,13 @@ nightshift_restore() {
   if [[ -z "$prev" ]]; then
     SKIPPED+=("Night Shift (no saved state — left as is)")
     return 0
+  fi
+
+  # The schedule only acts when it switches. If it did so during wind-down (on
+  # at sunset, off at sunrise), follow it: the saved state is out of date.
+  schedule=$(info_get scheduled "$(nightshift_info || true)")
+  if [[ -n "$schedule" && -n "$prev_schedule" && "$schedule" != "$prev_schedule" ]]; then
+    prev="$schedule"
   fi
 
   nightshift_set "$prev" restore
@@ -207,10 +209,14 @@ nightshift_status() {
   "$NSHIFT" status 2>/dev/null | sed -n 's/^Night Shift: *//p' | tr -d '[:cntrl:]' | sed 's/\[[0-9;]*m//g'
 }
 
-# The manual override alone: on/off
-nightshift_override() {
+nightshift_info() {
   [[ -x "$NSHIFT" ]] || return 1
-  "$NSHIFT" status 2>/dev/null | sed -n 's/^Override: *//p' | tr -d '[:cntrl:]' | sed 's/\[[0-9;]*m//g'
+  "$NSHIFT" info 2>/dev/null
+}
+
+# Echo one on/off key from nightshift_info output; nothing for other values.
+info_get() {
+  sed -nE "s/^$1=(on|off)\$/\1/p" <<<"$2"
 }
 
 # Focus/DND has no supported CLI on modern macOS, so this runs a Shortcuts
@@ -413,7 +419,7 @@ show_status() {
   [[ -n "$prev" ]] && echo "Restore to: ${prev}% brightness"
 
   prev=$(state_get prev_nightshift)
-  [[ -n "$prev" ]] && echo "Restore to: Night Shift override ${prev}"
+  [[ -n "$prev" ]] && echo "Restore to: Night Shift ${prev}"
 
   return 0
 }
@@ -424,11 +430,12 @@ show_status() {
 
 wind_down_on() {
   # Re-entering while already on must keep the pre-wind-down values: the
-  # live ones are now the dimmed level and the forced Night Shift override.
-  local kept_brightness="" kept_nightshift=""
+  # live ones are now the dimmed level and the forced Night Shift.
+  local kept_brightness="" kept_nightshift="" kept_schedule=""
   if state_is_on; then
     kept_brightness=$(state_get prev_brightness)
     kept_nightshift=$(state_get prev_nightshift)
+    kept_schedule=$(state_get prev_schedule)
   fi
 
   clock_set true
@@ -438,7 +445,8 @@ wind_down_on() {
   brightness_dim
   # An effect skipped on the first entry has no kept value, and its live
   # value is still the original, so the fresh reading is correct there.
-  state_write "${kept_brightness:-$SAVED_BRIGHTNESS}" "${kept_nightshift:-$SAVED_NIGHTSHIFT}"
+  state_write "${kept_brightness:-$SAVED_BRIGHTNESS}" "${kept_nightshift:-$SAVED_NIGHTSHIFT}" \
+    "${kept_schedule:-$SAVED_SCHEDULE}"
 
   if [[ "$QUIET" != true ]]; then
     echo ""
@@ -458,7 +466,7 @@ wind_down_off() {
   prev_nightshift=$(state_get prev_nightshift)
 
   clock_set false
-  nightshift_restore "$prev_nightshift"
+  nightshift_restore "$prev_nightshift" "$(state_get prev_schedule)"
   focus_set off
   brightness_restore "$prev_brightness"
   state_clear

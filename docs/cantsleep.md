@@ -51,35 +51,20 @@ shortcuts list | grep 'Wind Down'
 
 The first `shortcuts run` may prompt for permission.
 
-## Night Shift: active vs. enabled
+## Night Shift
 
-Night Shift has two distinct states, and conflating them makes `off` look
-broken:
+`cantsleep` records Night Shift's state on entry and restores it on exit. If the
+Night Shift schedule switched in between (on at sunset, off at sunrise), exit
+follows the schedule instead: enter at night, leave in the morning, and the
+screen is not left warm.
 
-- **`active`** — whether the screen is actually warm right now. Driven by a
-  schedule *or* a manual override.
-- **`enabled`** — the manual override only. This is what `setEnabled:` writes.
+`nshift info` prints the raw fields:
 
-If you have a Night Shift schedule, `nshift off` clears the manual override
-but the schedule keeps the screen warm until its window ends. That is correct
-behaviour, so `nshift` says so explicitly rather than claiming success:
-
-```
-$ nshift off
-  Manual override set to off, but a schedule (07:00-18:00) is holding Night Shift on
-```
-
-`nshift status` shows both, and `nightshift-helper.swift info` dumps the raw
-fields.
-
-`cantsleep` records the **manual override** on entry and restores that on exit,
-rather than forcing Night Shift off — leaving wind-down must not clobber a
-schedule `cantsleep` never set.
-
-Recording the override rather than the visible state matters. With a schedule
-holding Night Shift on while the override is off, saving the visible "on"
-would set an override on exit that outlives the schedule window, leaving the
-screen warm all night.
+- **`enabled`**: the tint itself. Control Center, the schedule and `nshift` all
+  flip this one.
+- **`active`**: a master gate, normally on. Never write it: turning it off
+  disables Night Shift everywhere, Control Center included.
+- **`scheduled`**: what the schedule wants right now, `none` without one.
 
 ### CBBlueLightStatus layout
 
@@ -94,10 +79,10 @@ Offsets, confirmed by sentinel-probing the live framework:
 
 | Offset | Field | Notes |
 | --- | --- | --- |
-| 0 | `active` | currently tinting |
-| 1 | `enabled` | manual override |
+| 0 | `active` | master gate, never write |
+| 1 | `enabled` | the tint itself |
 | 2 | `sunSchedulePermitted` | |
-| 4 | `mode` | `0` = manual, `1` = scheduled |
+| 4 | `mode` | `0` = off, `1` = sunset to sunrise, `2` = custom |
 | 8, 12 | schedule from | hour, minute |
 | 16, 20 | schedule to | hour, minute |
 | 24 | `disableFlags` | |
@@ -118,7 +103,7 @@ read would be worse than leaving them alone.
 ## State
 
 `cantsleep` records state in `${XDG_STATE_HOME:-~/.local/state}/cantsleep/state`,
-holding the brightness to restore. The file's presence is the authoritative
+holding the brightness and Night Shift state to restore. The file's presence is the authoritative
 on/off state — not the clock setting, which you may change independently.
 
 This is state rather than runtime data (unlike `nshift`'s timer PID in

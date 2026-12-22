@@ -70,6 +70,29 @@ func readStatus() -> BlueLightStatus {
     return s
 }
 
+// Whether the schedule wants the tint right now; nil without a schedule or
+// when the daylight state cannot be read.
+func scheduledNow(_ s: BlueLightStatus) -> Bool? {
+    switch s.mode {
+    case 1:
+        guard let cls = NSClassFromString("BrightnessSystemClient") as? NSObject.Type else { return nil }
+        let system = cls.init()
+        let sel = NSSelectorFromString("copyPropertyForKey:")
+        guard system.responds(to: sel),
+              let sun = system.perform(sel, with: "BlueLightSunSchedule")?.takeRetainedValue() as? [String: Any],
+              let daylight = sun["isDaylight"] as? Bool else { return nil }
+        return !daylight
+    case 2:
+        let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        let minute = now.hour! * 60 + now.minute!
+        let from = Int(s.fromHour) * 60 + Int(s.fromMinute)
+        let to = Int(s.toHour) * 60 + Int(s.toMinute)
+        return from <= to ? (from..<to).contains(minute) : minute >= from || minute < to
+    default:
+        return nil
+    }
+}
+
 func setEnabled(_ on: Bool) {
     let sel = NSSelectorFromString("setEnabled:")
     let impl = class_getMethodImplementation(type(of: client), sel)
@@ -118,6 +141,7 @@ case "info":
     case 2: print("schedule=\(String(format: "%02d:%02d-%02d:%02d", s.fromHour, s.fromMinute, s.toHour, s.toMinute))")
     default: print("schedule=none")
     }
+    print("scheduled=\(scheduledNow(s).map { $0 ? "on" : "off" } ?? "none")")
     print("available=\(s.available ? "yes" : "no")")
 case "temp":
     if args.count > 2, let v = Int(args[2]), (0...100).contains(v) {
