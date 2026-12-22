@@ -110,8 +110,10 @@ return {
 
       if opts.folds.enabled then
         Utils.lsp.on_supports_method("textDocument/foldingRange", function(_, buffer)
-          vim.api.nvim_set_option_value("foldmethod", "expr", { scope = "local" })
-          vim.api.nvim_set_option_value("foldexpr", "v:lua.vim.lsp.foldexpr()", { scope = "local" })
+          for _, win in ipairs(vim.fn.win_findbuf(buffer)) do
+            vim.wo[win][0].foldmethod = "expr"
+            vim.wo[win][0].foldexpr = "v:lua.vim.lsp.foldexpr()"
+          end
         end)
       end
 

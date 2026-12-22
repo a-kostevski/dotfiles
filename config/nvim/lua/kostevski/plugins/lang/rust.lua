@@ -1,7 +1,7 @@
 local Lang = require("kostevski.utils.lang")
 
 if not Lang.is_enabled("rust") then
-  return Lang.disabled_server("rust_analyzer")
+  return {}
 end
 
 -- Root patterns for Rust projects

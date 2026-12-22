@@ -24,19 +24,6 @@
 ---@class LangUtils Language configuration utilities
 local M = {}
 
--- LSP servers belonging to disabled languages, recorded by register()
-M._disabled_servers = {}
-
----Record a disabled language's LSP server and return an empty spec list.
----For lang modules that bypass register(): keeps mason-lspconfig's
----automatic_enable from enabling a leftover Mason install of the server.
----@param server string LSP server name (lspconfig name)
----@return table[] empty plugin spec list
-function M.disabled_server(server)
-  M._disabled_servers[server] = true
-  return {}
-end
-
 -- Default configuration when no languages.lua exists
 local DEFAULT_CONFIG = {
   enabled = { "lua" },
@@ -174,16 +161,6 @@ function M.register(def)
 
   -- Check if language is enabled
   if not M.is_enabled(def.name) then
-    -- Record the server so lspconfig can exclude it from mason-lspconfig's
-    -- automatic_enable: a previously Mason-installed server would otherwise
-    -- load after/lsp/<server>.lua, which may require plugins this disabled
-    -- language no longer installs (e.g. jsonls -> schemastore)
-    if def.lsp_server then
-      local server = type(def.lsp_server) == "string" and def.lsp_server or def.lsp_server.name
-      if server then
-        M._disabled_servers[server] = true
-      end
-    end
     return {}
   end
 
@@ -403,106 +380,6 @@ function M.register(def)
     vim.list_extend(specs, def.additional_plugins)
   end
   return specs
-end
-
----Create a language configuration from built-in templates
----
----Provides pre-configured language definitions for common languages.
----Supports custom overrides to adapt the template to specific needs.
----
----Supported templates:
----  - go: Go with gopls, goimports, gofumpt, golangci-lint
----  - python: Python with basedpyright, ruff
----  - rust: Rust with rust_analyzer, rustfmt
----  - typescript: TypeScript/JavaScript with ts_ls, prettier, eslint
----  - lua: Lua with lua_ls, stylua
----  - bash: Bash with bashls, shfmt, shellcheck
----  - shell: Shell (zsh, sh) with bashls, shfmt, shellcheck
----  - makefile: Makefile with autotools_ls, checkmake
----
----@param name string Template name (e.g., "go", "python", "rust")
----@param opts? table Optional overrides to merge with the template
----@return LanguageDefinition config The configured language definition
----
----@usage
----  -- Use Python template with custom settings
----  local def = Lang.create_simple("python", {
----    lsp_server = "pyright",  -- Override LSP server
----    settings = { shiftwidth = 2 }  -- Custom indent
----  })
-function M.create_simple(name, opts)
-  local defaults = {
-    lua = {
-      name = "lua",
-      filetypes = { "lua" },
-      lsp_server = {
-        name = "lua_ls",
-        config = {
-          settings = {
-            Lua = {
-              workspace = {
-                checkThirdParty = false,
-              },
-              completion = {
-                callSnippet = "Replace",
-              },
-            },
-          },
-        },
-      },
-      formatters = {
-        list = { "stylua" },
-        tools = { "stylua" },
-      },
-      treesitter_parsers = { "lua", "luadoc" },
-      root_patterns = { "stylua.toml", ".stylua.toml", ".git" },
-    },
-    bash = {
-      name = "bash",
-      filetypes = { "sh", "bash" },
-      lsp_server = "bashls",
-      formatters = {
-        list = { "shfmt" },
-        tools = { "shfmt", "beautysh" },
-      },
-      linters = {
-        list = { "shellcheck" },
-        tools = { "shellcheck" },
-      },
-      treesitter_parsers = { "bash" },
-      root_patterns = { ".shellcheckrc", ".bashrc", ".git" },
-      settings = {
-        expandtab = true,
-        shiftwidth = 2,
-        tabstop = 2,
-        softtabstop = 2,
-      },
-    },
-    shell = {
-      name = "shell",
-      filetypes = { "zsh", "sh" },
-      lsp_server = "bashls",
-      formatters = {
-        list = { "shfmt" },
-        tools = { "shfmt", "beautysh" },
-      },
-      linters = {
-        list = { "shellcheck" },
-        tools = { "shellcheck" },
-      },
-      treesitter_parsers = { "bash" },
-      root_patterns = { ".zshrc", ".shellcheckrc", ".git" },
-      settings = {
-        expandtab = true,
-        shiftwidth = 2,
-        tabstop = 2,
-        softtabstop = 2,
-      },
-    },
-  }
-
-  local base = defaults[name] or { name = name, filetypes = { name } }
-  return vim.tbl_deep_extend("force", base, opts or {})
 end
 
 -- Validate configuration after startup

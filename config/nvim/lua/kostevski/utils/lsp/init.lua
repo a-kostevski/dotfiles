@@ -54,12 +54,13 @@ function Lsp.formatter()
     name = "LSP",
     primary = true,
     priority = 1,
-    format = function(bufnr)
+    format = function(bufnr, range)
       local clients = get_format_clients(bufnr)
       if #clients > 0 then
         vim.lsp.buf.format({
           bufnr = bufnr,
           timeout_ms = 2000,
+          range = range,
           filter = function(client)
             return vim.tbl_contains(clients, client)
           end,

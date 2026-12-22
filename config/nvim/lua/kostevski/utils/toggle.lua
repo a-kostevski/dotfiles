@@ -233,10 +233,20 @@ function toggle.setup()
   toggle.create({
     name = "syntax_highlighting",
     get = function()
-      return vim.bo.syntax ~= "off"
+      return vim.bo.syntax ~= "OFF"
     end,
     set = function(state)
-      vim.bo.syntax = state and "on" or "off"
+      local buf = vim.api.nvim_get_current_buf()
+      if state then
+        vim.bo[buf].syntax = "ON"
+        if vim.b[buf].syntax_toggle_ts then
+          vim.treesitter.start(buf)
+        end
+      else
+        vim.b[buf].syntax_toggle_ts = vim.treesitter.highlighter.active[buf] ~= nil
+        vim.treesitter.stop(buf)
+        vim.bo[buf].syntax = "OFF"
+      end
     end,
     keymap = "<leader>tx",
     desc = "Syntax highlighting",

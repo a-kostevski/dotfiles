@@ -3,8 +3,8 @@
 
 local lang = require("kostevski.utils.lang")
 
--- Method 1: Using the simple preset with overrides
-return lang.register(lang.create_simple("ruby", {
+return lang.register({
+  name = "ruby",
   filetypes = { "ruby", "erb", "haml", "slim" },
   lsp_server = "ruby_lsp",
   formatters = {
@@ -42,9 +42,9 @@ return lang.register(lang.create_simple("ruby", {
       ft = "ruby",
     },
   },
-}))
+})
 
--- Method 2: Full manual configuration for more control
+-- Alternative: more control over the server
 -- return lang.register({
 --    name = "ruby",
 --    filetypes = { "ruby", "erb", "haml", "slim" },

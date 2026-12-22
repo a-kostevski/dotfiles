@@ -158,7 +158,7 @@ function Format.format(opts)
   for _, formatter in ipairs(Format.resolve(buf)) do
     if formatter.active then
       formatted = true
-      local ok, format = pcall(formatter.format, buf)
+      local ok, format = pcall(formatter.format, buf, opts.range)
       if ok then
         return format
       end
@@ -187,9 +187,14 @@ function Format.setup()
   })
 
   -- Manual format
-  vim.api.nvim_create_user_command("Format", function()
-    Format.format({ force = true })
-  end, { desc = "Format selection or buffer" })
+  vim.api.nvim_create_user_command("Format", function(cmd)
+    local range
+    if cmd.range > 0 then
+      local last = vim.api.nvim_buf_get_lines(0, cmd.line2 - 1, cmd.line2, true)[1]
+      range = { start = { cmd.line1, 0 }, ["end"] = { cmd.line2, #last } }
+    end
+    Format.format({ force = true, range = range })
+  end, { range = true, desc = "Format selection or buffer" })
 
   -- Format info
   vim.api.nvim_create_user_command("FormatInfo", function()

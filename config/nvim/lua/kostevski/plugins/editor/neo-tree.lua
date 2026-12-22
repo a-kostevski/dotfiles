@@ -149,11 +149,6 @@ return {
     -- sync_root_with_cwd = false,
     -- respect_buf_cwd = true,
 
-    update_focused_file = {
-      enable = true,
-      update_root = false,
-    },
-
     filesystem = {
       bind_to_cwd = false,
       follow_current_file = { enabled = true },
@@ -185,10 +180,7 @@ return {
           deleted = icons.git.removed,
           renamed = icons.git.rename,
           untracked = icons.git.untracked or "",
-          ignored = icons.git.ignored or "",
           unstaged = icons.git.unstaged,
-          staged = icons.git.staged or "",
-          conflict = icons.git.conflict or "",
         },
       },
     },
