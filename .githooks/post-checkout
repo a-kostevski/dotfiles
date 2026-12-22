@@ -11,7 +11,7 @@ if [[ "${3:-}" == "1" ]]; then
 
   # Sync when configuration or lifecycle logic changes.  `bin/dotfiles sync`
   # resolves the stored profile instead of falling back to minimal.
-  if grep -Eq '^(config/|install/|bin/|bootstrap\.sh$)' < <(git diff --name-only "${1:-}" "${2:-}"); then
+  if grep -Eq '^(config/|install/|bin/|bootstrap\.sh$|manifest\.conf$)' < <(git diff --name-only "${1:-}" "${2:-}"); then
     echo "✨ Dotfiles configuration changed, syncing..."
 
     # Run sync in the background (logged) so git operations stay fast

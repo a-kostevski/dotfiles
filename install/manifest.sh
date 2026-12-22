@@ -111,6 +111,17 @@ _manifest_emit() {
     return 0
   fi
 
+  # One link for the whole directory, for apps that replace their config file
+  # on save and would turn a per-file link into a plain file.
+  if [[ "$kind" == "dir" ]]; then
+    if [[ -d "$abs_src" ]]; then
+      printf '%s|%s\n' "$abs_src" "$res_dest"
+    else
+      dot_warning "manifest: src not found: $src" >&2
+    fi
+    return 0
+  fi
+
   if [[ "$kind" != "tree" ]]; then
     dot_warning "manifest: unknown kind '$kind' for entry src $src, skipped" >&2
     return 0

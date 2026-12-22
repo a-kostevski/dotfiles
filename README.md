@@ -13,9 +13,8 @@ Personal development environment configuration for macOS and Ubuntu.
   separately from linking, defaulting to the link profile's tier but
   overridable with `--packages`
 - **Development tools**: Neovim, tmux, git, zsh, and more
-- **Language support**: LSP integration for many languages. Neovim enables
-  Lua, Terraform, and C++ by default; enable more in
-  `config/nvim/lua/kostevski/config/languages.lua`
+- **Language support**: LSP integration for many languages. Neovim's enabled
+  languages are listed in `config/nvim/lua/kostevski/config/languages.lua`
 
 ## Prerequisites
 
@@ -65,7 +64,8 @@ files it would overwrite. Nothing else is touched unless you pass one of these:
   Both scripts back up the state they change and support `--audit`
   (read-only drift report) and `--restore <backup-dir>` when run directly.
 - `dotfiles clean --all` — removes **every** broken symlink under `~/.config`
-  and `~/.local/bin`. Ordinary sync/clean only touch links this repo owns.
+  and `~/.local/bin`. Ordinary sync/clean only touch links this repo owns;
+  sync also removes its own links that `manifest.conf` no longer declares.
 
 ## Installation Profiles
 
@@ -237,8 +237,8 @@ dotfiles uninstall --yes        # skip the confirmation prompt
 - The `tree-sitter` CLI **0.26.1 or newer** is required to build syntax parsers;
   the standard package tier installs it. Do not use the npm package.
 - Lazy.nvim for plugin management
-- LSP support; languages enabled in `languages.lua` (Lua, Terraform, C++ by
-  default) with more available on demand
+- LSP support; languages enabled in `languages.lua`, with more available on
+  demand
 - Modular plugin organization
 - Custom keybindings and workflows
 - AI integration via `claude-code.nvim`
@@ -369,9 +369,9 @@ bash .githooks/setup.sh   # sets: git config core.hooksPath .githooks
 
 - `post-merge` runs after `git pull`, `post-checkout` after switching branches.
 - Each runs `dotfiles sync` only when the change touched `config/`, `install/`,
-  `bin/`, or `bootstrap.sh` — and always against your **stored profile**, so
-  only that profile's links are reconciled (`post-checkout` syncs in the
-  background, logging to `~/.cache/dotfiles-sync.log`).
+  `bin/`, `bootstrap.sh`, or `manifest.conf` — and always against your
+  **stored profile**, so only that profile's links are reconciled
+  (`post-checkout` syncs in the background, logging to `~/.cache/dotfiles-sync.log`).
 - Disable at any time: `git config --unset core.hooksPath`.
 
 ## Troubleshooting

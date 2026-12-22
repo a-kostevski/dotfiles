@@ -143,7 +143,7 @@ install_eza() {
   command_exists eza && return 0
   dot_info "Installing eza..."
   execute_cmd "sudo mkdir -p /etc/apt/keyrings" || return 1
-  execute_cmd "wget -qO- https://raw.githubusercontent.com/eza-community/eza/main/deb.asc | sudo gpg --dearmor -o /etc/apt/keyrings/gierens.gpg" || return 1
+  execute_cmd "wget -qO- https://raw.githubusercontent.com/eza-community/eza/main/deb.asc | sudo gpg --dearmor --yes -o /etc/apt/keyrings/gierens.gpg" || return 1
   execute_cmd "echo \"deb [signed-by=/etc/apt/keyrings/gierens.gpg] https://deb.gierens.de stable main\" | sudo tee /etc/apt/sources.list.d/gierens.list" || return 1
   execute_cmd "sudo chmod 644 /etc/apt/keyrings/gierens.gpg /etc/apt/sources.list.d/gierens.list" || return 1
   execute_cmd "sudo apt-get update" || return 1

@@ -7,3 +7,4 @@ Brewfile*.lock.json
 .prompts
 *.local
 docs/plans/
+config/karabiner/automatic_backups/

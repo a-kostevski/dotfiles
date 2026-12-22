@@ -239,6 +239,37 @@ find_owned_symlinks() {
     return 0
 }
 
+# Remove links into this repo that no manifest entry creates any more (moved or
+# deleted configs). Compares against every profile, so switching to a smaller
+# one removes nothing. Names are compared case-insensitively: on macOS a stale
+# spelling can be the same file as a wanted link.
+prune_stale_links() {
+    local owner_root="$dot_root"
+    local -A wanted=()
+    local dest link
+    while IFS='|' read -r _ dest; do
+        [[ -n "$dest" ]] && wanted["${dest,,}"]=1
+    done < <(manifest_links all "$OS_TYPE")
+    [[ ${#wanted[@]} -gt 0 ]] || return 0
+
+    local -a pruned=()
+    while IFS= read -r link; do
+        [[ -n "${wanted["${link,,}"]:-}" ]] && continue
+        # Links to ignored files (e.g. *.local) were made by hand; keep them
+        is_ignored "$(readlink "$link")" && continue
+        dry_run rm "$link" || continue
+        [[ -z "${DRY_RUN:-}" ]] && print_status "ok" "Removed stale link: $link"
+        pruned+=("$link")
+    done < <(
+        find_owned_symlinks "$HOME/.config" "$owner_root"
+        find_owned_symlinks "$HOME/.local/bin" "$owner_root"
+    )
+    if [[ -z "${DRY_RUN:-}" && ${#pruned[@]} -gt 0 ]]; then
+        remove_manifest_entries "${pruned[@]}"
+    fi
+    return 0
+}
+
 # Print the newest backup for a destination, ranked by the timestamp (and
 # numeric .N collision suffix) embedded in the backup name. mv preserves the
 # original file's mtime, so -nt would rank by content age, not backup time.

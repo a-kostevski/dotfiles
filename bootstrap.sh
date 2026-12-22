@@ -276,6 +276,8 @@ link_configs() {
     fi
   fi
 
+  [[ -n "$SYNC_CONFIG" ]] || prune_stale_links
+
   local source dest
   while IFS='|' read -r source dest; do
     [[ -z "$source" ]] && continue
