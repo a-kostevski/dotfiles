@@ -38,7 +38,7 @@ require("kostevski.utils.root").add_patterns("tex", {
   "graphics/",
 })
 
--- Editor options for tex buffers (moved from lsp/texlab.lua so they only
+-- Editor options for tex buffers (moved from after/lsp/texlab.lua so they only
 -- apply when this language is enabled)
 vim.api.nvim_create_autocmd("FileType", {
   group = vim.api.nvim_create_augroup("kostevski_lang_tex", { clear = true }),

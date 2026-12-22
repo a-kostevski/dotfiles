@@ -11,7 +11,39 @@ Format.formatters = {}
 
 --- Per-filetype rules for format on save: filetype -> fun(buf): boolean.
 --- Checked at save time, because .editorconfig is applied after FileType.
+--- A filetype without a rule is never formatted on save; :Format still works.
 Format.autoformat_rules = {}
+
+--- Builds a rule: format on save only below a formatter config file.
+--- @param names string[]: Config file names.
+--- @param tool string?: Also accept a pyproject.toml with a [tool.<tool>] table.
+--- @return fun(buf: number): boolean
+function Format.has_config(names, tool)
+  return function(buf)
+    return vim.fs.root(buf, function(name, path)
+      if vim.tbl_contains(names, name) then
+        return true
+      end
+      if not tool or name ~= "pyproject.toml" then
+        return false
+      end
+      for line in io.lines(vim.fs.joinpath(path, name)) do
+        if line:find("^%s*%[tool%." .. vim.pesc(tool) .. "[%].]") then
+          return true
+        end
+      end
+      return false
+    end) ~= nil
+  end
+end
+
+--- Rule: format on save only where prettier has a config file or package.json key.
+--- conform resolves prettierd's cwd to that directory, and to nil without one.
+--- @param buf number
+--- @return boolean
+function Format.has_prettier_config(buf)
+  return require("conform").get_formatter_info("prettierd", buf).cwd ~= nil
+end
 
 --- Registers a new formatter.
 --- @param formatter table: The formatter to register.
@@ -89,7 +121,7 @@ function Format.enabled(buf)
     return false
   end
   local rule = Format.autoformat_rules[vim.bo[buf].filetype]
-  return rule == nil or rule(buf)
+  return rule ~= nil and rule(buf)
 end
 
 --- Enables or disables autoformatting for a buffer.

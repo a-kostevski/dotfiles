@@ -3,7 +3,7 @@ local lang = require("kostevski.utils.lang")
 return lang.register({
   name = "markdown",
   filetypes = { "markdown", "markdown.mdx" },
-  native_lsp = true, -- lsp/marksman.lua handles LSP config
+  native_lsp = true, -- after/lsp/marksman.lua handles LSP config
   root_markers = {
     -- Documentation projects
     "index.md",
@@ -42,6 +42,7 @@ return lang.register({
     ".git",
   },
   lsp_server = "marksman",
+  autoformat = Utils.format.has_prettier_config,
   formatters = {
     list = { "prettierd", "markdown-toc" },
     tools = { "prettierd", "markdown-toc" },

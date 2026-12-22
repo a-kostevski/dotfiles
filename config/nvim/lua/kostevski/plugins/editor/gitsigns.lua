@@ -125,6 +125,7 @@ return {
           {
             "ih",
             ":<C-U>Gitsigns select_hunk<CR>",
+            mode = { "o", "x" },
             desc = "GitSigns Select Hunk",
             buffer = buf,
           },

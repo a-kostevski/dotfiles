@@ -6,6 +6,10 @@ return {
     cmd = "ConformInfo",
     event = { "BufReadPre", "BufNewFile" },
     init = function()
+      -- The base formatters below that no enabled language owns
+      for _, ft in ipairs({ "css", "html" }) do
+        Utils.format.autoformat_rules[ft] = Utils.format.has_prettier_config
+      end
       Utils.format.register({
         name = "conform.nvim",
         priority = 100,

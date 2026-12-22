@@ -11,7 +11,7 @@ end
 return lang.register({
   name = "shell",
   filetypes = { "sh", "bash", "zsh" },
-  native_lsp = true, -- lsp/bashls.lua handles LSP config
+  native_lsp = true, -- after/lsp/bashls.lua handles LSP config
   lsp_server = "bashls",
   mason_packages = { "shellcheck" },
   -- Without project settings shfmt would rewrite every script's indentation

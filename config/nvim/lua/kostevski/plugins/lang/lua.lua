@@ -13,6 +13,7 @@ return lang.register({
     ".git",
   },
   lsp_server = "lua_ls",
+  autoformat = Utils.format.has_config({ "stylua.toml", ".stylua.toml" }),
   formatters = {
     list = { "stylua" },
     tools = { "stylua" },

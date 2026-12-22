@@ -136,14 +136,14 @@ end
 ---@field root_markers? (string|string[])[] Root markers for LSP and project detection (Neovim 0.11+)
 ---@field lsp_server? string|{name:string, config:table} LSP server name or detailed config
 ---@field formatters? {list:string[], tools:string[], by_ft?:table<string, string[]>, config?:table} Formatter configuration for conform.nvim
----@field autoformat? fun(buf:number):boolean Whether to format this buffer on save (default: always)
+---@field autoformat? fun(buf:number):boolean Whether to format this buffer on save (default: never)
 ---@field linters? {list:string[], tools:string[], by_ft?:table<string, string[]>, config?:table} Linter configuration for nvim-lint
 ---@field dap? {adapters:table, configurations:table} Debug Adapter Protocol configuration
 ---@field treesitter_parsers? string[] Treesitter parser names to install
 ---@field mason_packages? string[] Additional Mason packages (tools, linters, etc.)
 ---@field settings? table FileType-specific vim options (e.g., {expandtab=true, shiftwidth=4})
 ---@field additional_plugins? table[] Extra lazy.nvim plugin specifications
----@field native_lsp? boolean If true, LSP config comes from lsp/<server>.lua, skip generating specs
+---@field native_lsp? boolean If true, LSP config comes from after/lsp/<server>.lua, skip generating specs
 
 ---Register a complete language configuration and return plugin specs
 ---
@@ -176,7 +176,7 @@ function M.register(def)
   if not M.is_enabled(def.name) then
     -- Record the server so lspconfig can exclude it from mason-lspconfig's
     -- automatic_enable: a previously Mason-installed server would otherwise
-    -- load lsp/<server>.lua, which may require plugins this disabled
+    -- load after/lsp/<server>.lua, which may require plugins this disabled
     -- language no longer installs (e.g. jsonls -> schemastore)
     if def.lsp_server then
       local server = type(def.lsp_server) == "string" and def.lsp_server or def.lsp_server.name
@@ -196,7 +196,11 @@ function M.register(def)
   -- Support both root_patterns (legacy) and root_markers (0.11+)
   local root_markers = def.root_markers or def.root_patterns
   if root_markers then
-    require("kostevski.utils.root").add_patterns(def.name, root_markers)
+    local root = require("kostevski.utils.root")
+    root_markers = root.expand_globs(root_markers)
+    for _, ft in ipairs(def.filetypes) do
+      root.add_patterns(ft, root_markers)
+    end
   end
 
   -- Create FileType autocmd if settings are provided
@@ -323,16 +327,16 @@ function M.register(def)
     })
   end
 
-  -- LSP server configuration (settings come from lsp/<server>.lua when
-  -- native_lsp = true, but the server must still be registered in
+  -- LSP server configuration (settings come from after/lsp/<server>.lua
+  -- when native_lsp = true, but the server must still be registered in
   -- opts.servers so lspconfig's configure loop installs and enables it)
   if def.native_lsp and def.lsp_server then
     -- Validate that native LSP config exists
     local server = type(def.lsp_server) == "string" and def.lsp_server or def.lsp_server.name
-    local lsp_file = vim.fn.stdpath("config") .. "/lsp/" .. server .. ".lua"
+    local lsp_file = vim.fn.stdpath("config") .. "/after/lsp/" .. server .. ".lua"
     if vim.fn.filereadable(lsp_file) ~= 1 then
       vim.notify(
-        string.format("[lang] '%s' has native_lsp=true but lsp/%s.lua doesn't exist", def.name, server),
+        string.format("[lang] '%s' has native_lsp=true but after/lsp/%s.lua doesn't exist", def.name, server),
         vim.log.levels.WARN
       )
     end
@@ -341,7 +345,7 @@ function M.register(def)
       "neovim/nvim-lspconfig",
       opts = function(_, opts)
         opts.servers = opts.servers or {}
-        -- Empty config: the real settings merge in from lsp/<server>.lua
+        -- Empty config: the real settings merge in from after/lsp/<server>.lua
         opts.servers[server] = opts.servers[server] or {}
       end,
     })

@@ -4,7 +4,7 @@ local lang = require("kostevski.utils.lang")
 return lang.register({
   name = "javascript",
   filetypes = { "javascript", "javascriptreact", "typescript", "typescriptreact" },
-  native_lsp = true, -- lsp/ts_ls.lua handles LSP config
+  native_lsp = true, -- after/lsp/ts_ls.lua handles LSP config
   root_markers = {
     "package.json",
     "tsconfig.json",
@@ -12,6 +12,7 @@ return lang.register({
     ".git",
   },
   lsp_server = "ts_ls",
+  autoformat = Utils.format.has_prettier_config,
   formatters = {
     list = { "prettierd" },
     tools = { "prettierd" },

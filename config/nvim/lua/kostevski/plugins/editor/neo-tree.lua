@@ -10,23 +10,22 @@ return {
     "MunifTanjim/nui.nvim",
   },
   init = function()
-    if not Utils.plugin.is_loaded("neo-tree.nvim") then
-      vim.api.nvim_create_autocmd("BufEnter", {
-        group = vim.api.nvim_create_augroup("Neotree_start_directory", { clear = true }),
-        desc = "Load Neotree if entering a directory",
-        once = true,
-        callback = function()
-          if package.loaded["neo-tree"] then
-            return
-          else
-            local stats = vim.uv.fs_stat(vim.fn.argv(0))
-            if stats and stats.type == "directory" then
-              require("neo-tree")
-            end
-          end
-        end,
-      })
-    end
+    -- Neo-tree opens directories; keep Neovim's own browser out of the way
+    vim.g.loaded_nvim_dir_plugin = true
+    vim.api.nvim_create_autocmd("BufEnter", {
+      group = vim.api.nvim_create_augroup("Neotree_directory", { clear = true }),
+      desc = "Load Neotree on the first directory buffer",
+      callback = function(event)
+        if vim.fn.isdirectory(event.file) == 0 then
+          return
+        end
+        -- netrw's local browser; its remote (scp://) handlers stay
+        pcall(vim.api.nvim_clear_autocmds, { group = "FileExplorer" })
+        -- Loading adds neo-tree's own BufEnter hook, but too late for this event
+        require("neo-tree.setup.netrw").hijack()
+        return true
+      end,
+    })
   end,
   deactivate = function()
     vim.cmd([[Neotree close]])

@@ -152,8 +152,7 @@ return {
         "<leader>nc",
         function()
           require("notify").dismiss({ silent = true, pending = true })
-          -- Clear internal history by re-instantiating
-          require("notify")._reset()
+          require("notify").clear_history()
           vim.notify("Notification history cleared", vim.log.levels.INFO, {
             timeout = 1500,
           })
@@ -302,8 +301,15 @@ return {
       vim.api.nvim_create_autocmd("ColorScheme", {
         callback = setup_highlights,
       })
+      -- Same pause rule as Utils.notify: hide_from_history marks the
+      -- pause/resume feedback itself
+      vim.notify = function(msg, level, o)
+        if vim.g.notifications_paused and not (o and o.hide_from_history) then
+          return
+        end
+        return require("notify")(msg, level, o)
+      end
       -- Flush any notifications that fired before the plugin loaded
-      vim.notify = require("notify")
       local queued = notify_queue
       notify_queue = {}
       for _, n in ipairs(queued) do

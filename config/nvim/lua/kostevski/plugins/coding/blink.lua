@@ -94,7 +94,7 @@ return {
               },
               label_description = {
                 text = function(ctx)
-                  return ctx.item.label_description
+                  return ctx.label_description
                 end,
               },
               source_name = {

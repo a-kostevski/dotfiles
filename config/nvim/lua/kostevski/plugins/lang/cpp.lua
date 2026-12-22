@@ -3,7 +3,7 @@ local lang = require("kostevski.utils.lang")
 return lang.register({
   name = "cpp",
   filetypes = { "c", "cpp", "objc", "objcpp", "cuda", "proto" },
-  native_lsp = true, -- lsp/clangd.lua handles LSP config
+  native_lsp = true, -- after/lsp/clangd.lua handles LSP config
   root_markers = {
     -- Build systems
     "CMakeLists.txt",
@@ -34,6 +34,7 @@ return lang.register({
   -- clang-format and cppcheck come from Homebrew (Brewfile-all), not Mason:
   -- Mason has no cppcheck package and its clang-format (pypi) install is
   -- flaky, so `tools` stays empty and the binaries are found on PATH
+  autoformat = Utils.format.has_config({ ".clang-format", "_clang-format" }),
   formatters = {
     list = { "clang-format" },
     tools = {},

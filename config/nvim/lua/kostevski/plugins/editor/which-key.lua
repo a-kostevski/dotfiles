@@ -96,6 +96,7 @@ return {
             vim.cmd("bnext " .. vim.v.count1)
           end,
           desc = "Next buffer",
+          mode = "n", -- visual mode keeps the L motion
         },
         {
           "<S-h>",
@@ -103,6 +104,7 @@ return {
             vim.cmd("bprev " .. vim.v.count1)
           end,
           desc = "Previous buffer",
+          mode = "n", -- visual mode keeps the H motion
         },
         {
           "]b",

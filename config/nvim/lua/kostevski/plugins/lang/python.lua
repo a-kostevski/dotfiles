@@ -1,28 +1,10 @@
 local lang = require("kostevski.utils.lang")
 
--- Same lookup as ruff: a pyproject.toml only counts with a [tool.ruff] table
-local function has_ruff_config(buf)
-  return vim.fs.root(buf, function(name, path)
-    if name == "ruff.toml" or name == ".ruff.toml" then
-      return true
-    end
-    if name ~= "pyproject.toml" then
-      return false
-    end
-    for line in io.lines(vim.fs.joinpath(path, name)) do
-      if line:find("^%s*%[tool%.ruff[%].]") then
-        return true
-      end
-    end
-    return false
-  end) ~= nil
-end
-
 return lang.register({
   name = "python",
   filetypes = { "python" },
   lsp_server = "pyright",
-  native_lsp = true, -- lsp/pyright.lua handles LSP config
+  native_lsp = true, -- after/lsp/pyright.lua handles LSP config
   root_markers = {
     -- Python-specific
     "pyproject.toml",
@@ -44,7 +26,7 @@ return lang.register({
     "pytest.ini",
     ".pytest.ini",
   },
-  autoformat = has_ruff_config,
+  autoformat = Utils.format.has_config({ "ruff.toml", ".ruff.toml" }, "ruff"),
   formatters = {
     list = { "ruff_format" },
     tools = { "ruff" },
@@ -61,11 +43,12 @@ return lang.register({
     softtabstop = 4,
   },
   additional_plugins = {
-    -- Python DAP plugin
+    -- Python debugging, set up when nvim-dap loads (opts runs just before its config)
+    { "mfussenegger/nvim-dap-python", lazy = true },
     {
-      "mfussenegger/nvim-dap-python",
-      ft = "python",
-      config = function()
+      "mfussenegger/nvim-dap",
+      optional = true,
+      opts = function()
         require("dap-python").setup("uv")
       end,
     },

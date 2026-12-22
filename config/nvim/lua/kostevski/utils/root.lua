@@ -15,22 +15,59 @@ root.ft_patterns = {}
 ---@type table<number, string>
 local cache = {}
 
+---vim.fs.root() takes literal names only, so turn "*.tf"-style markers into
+---the matcher functions it also accepts
+---@param markers (string|string[]|function)[]
+---@return (string|string[]|function)[]
+function root.expand_globs(markers)
+  return vim.tbl_map(function(marker)
+    if type(marker) ~= "string" or not marker:find("*", 1, true) then
+      return marker
+    end
+    local glob = vim.glob.to_lpeg(marker)
+    return function(name)
+      return glob:match(name) ~= nil
+    end
+  end, markers)
+end
+
 ---Add root patterns for a specific filetype
 ---@param ft string Filetype
----@param patterns string|string[] Patterns to add
+---@param patterns string|(string|string[]|function)[] Patterns to add
 function root.add_patterns(ft, patterns)
   if type(patterns) == "string" then
     patterns = { patterns }
   end
   root.ft_patterns[ft] = root.ft_patterns[ft] or {}
-  vim.list_extend(root.ft_patterns[ft], patterns)
+  vim.list_extend(root.ft_patterns[ft], Utils.flatten(root.expand_globs(patterns)))
 end
 
 ---Get root patterns for a specific filetype
 ---@param ft string Filetype
----@return string[] patterns
+---@return (string|function)[] patterns
 function root.get_patterns(ft)
   return root.ft_patterns[ft] or {}
+end
+
+---Find the nearest directory with a VCS or filetype marker. All markers have
+---equal priority, so a stray package.json in ~ cannot beat a closer .git.
+---@param buf number
+---@return string?
+local function marker_root(buf)
+  local names, markers = { ".git", ".svn", ".hg" }, {}
+  for _, pattern in ipairs(root.get_patterns(vim.bo[buf].filetype)) do
+    table.insert(type(pattern) == "string" and names or markers, pattern)
+  end
+  table.insert(markers, names)
+
+  local best
+  for _, marker in ipairs(markers) do
+    local dir = vim.fs.root(buf, { marker })
+    if dir and (not best or #dir > #best) then
+      best = dir
+    end
+  end
+  return best
 end
 
 ---Get buffer path
@@ -102,21 +139,10 @@ function root.get(opts)
   -- 1. Try LSP root
   local result = lsp_root(buf)
 
-  -- 2. Try filetype-specific patterns via vim.fs.root
-  if not result then
-    local ft = vim.bo[buf].filetype
-    local ft_pats = root.get_patterns(ft)
-    if #ft_pats > 0 then
-      result = vim.fs.root(buf, ft_pats)
-    end
-  end
+  -- 2. Try filetype and VCS markers
+  result = result or marker_root(buf)
 
-  -- 3. Try VCS markers
-  if not result then
-    result = vim.fs.root(buf, { ".git", ".svn", ".hg" })
-  end
-
-  -- 4. Fallback to cwd
+  -- 3. Fallback to cwd
   result = result or vim.uv.cwd() or ""
   cache[buf] = result
   return result

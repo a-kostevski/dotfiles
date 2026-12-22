@@ -10,6 +10,7 @@ return lang.register({
     "terraform.tfstate",
     ".terraform.lock.hcl",
   },
+  -- No autoformat: tofu fmt has no project config; :Format still works
   formatters = {
     list = { "tofu" },
     tools = {}, -- tofu installed separately, not via mason

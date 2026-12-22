@@ -70,7 +70,7 @@ config/                    # All configuration files
 │   │   ├── config/      # Options, keymaps, autocmds, lazy.nvim setup
 │   │   ├── plugins/     # Plugin configurations (organized by category)
 │   │   └── utils/       # Utility functions
-│   └── lsp/             # LSP server configurations
+│   └── after/lsp/       # LSP server configurations (override nvim-lspconfig)
 ├── zsh/                 # Zsh configuration
 │   ├── zshenv           # Environment variables (loaded first)
 │   ├── .zshrc           # Interactive shell setup
@@ -205,7 +205,7 @@ Packages are declarative and independent of the link manifest above:
 - New plugins go in `config/nvim/lua/kostevski/plugins/` organized by category
 - Plugin files return lazy.nvim spec tables
 - Category files (e.g., `coding.lua`, `editor.lua`) aggregate related plugins
-- LSP configurations go in `config/nvim/lsp/<server-name>.lua`
+- LSP configurations go in `config/nvim/after/lsp/<server-name>.lua` (`after/` so they override nvim-lspconfig)
 - Use the global `Utils` object for common functionality
 
 ### OS-Specific Code
