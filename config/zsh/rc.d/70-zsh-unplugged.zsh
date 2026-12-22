@@ -20,16 +20,41 @@ function _plug_locked_rev {
   return 1
 }
 
+# _plug_sync_rev <owner/repo> <plugdir> -> move an existing clone to the locked
+# rev, e.g. after pulling a new plugins.lock. Fetches only when the clone lacks
+# that commit; on failure the plugin keeps loading at its current revision. The
+# branch moves along (no detached HEAD). A stamp newer than the lock file skips
+# the git calls, which would cost every shell start some 30 ms.
+function _plug_sync_rev {
+  emulate -L zsh
+  local repo="$1" plugdir="$2" rev
+  local stamp="$plugdir/.git/plug-locked"
+  [[ "$stamp" -nt "${ZPLUGIN_LOCK:-${ZDOTDIR:-$HOME/.config/zsh}/plugins.lock}" ]] && return 0
+  rev="$(_plug_locked_rev "$repo")" || return 0
+  if [[ "$(command git -C "$plugdir" rev-parse HEAD 2>/dev/null)" == "$rev" ]]; then
+    : >| "$stamp"
+    return 0
+  fi
+  echo "Moving $repo to its locked revision..."
+  { command git -C "$plugdir" cat-file -e "$rev^{commit}" 2>/dev/null \
+      || command git -C "$plugdir" fetch -q origin "$rev"; } \
+    && command git -C "$plugdir" reset -q --keep "$rev" && : >| "$stamp" \
+    || echo >&2 "Could not move $repo to $rev"
+}
+
 # _plug_fetch <owner/repo> <plugdir> -> clone if absent, at the locked rev if pinned.
 function _plug_fetch {
   emulate -L zsh
   local repo="$1" plugdir="$2" rev
-  [[ -d "$plugdir" ]] && return 0
+  if [[ -d "$plugdir" ]]; then
+    _plug_sync_rev "$repo" "$plugdir"
+    return 0
+  fi
   echo "Cloning $repo..."
   rev="$(_plug_locked_rev "$repo")"
   if [[ -n "$rev" ]]; then
     command git clone -q --recursive "https://github.com/$repo" "$plugdir" \
-      && command git -C "$plugdir" checkout -q "$rev" \
+      && command git -C "$plugdir" reset -q --hard "$rev" \
       || { echo >&2 "Failed to clone/pin $repo"; return 1; }
   else
     command git clone -q --depth 1 --recursive --shallow-submodules \
@@ -104,7 +129,8 @@ function _plug_write_lock {
   echo "Wrote ${#entries} pinned revision(s) to $lockfile"
 }
 
-# _plug_update -> pull each plugin to its remote HEAD, then rewrite the lock.
+# _plug_update -> move each plugin to its remote HEAD, then rewrite the lock.
+# Not a pull: a shallow clone moved to an older pin cannot fast-forward.
 # This is the only command that moves plugins off their pinned revisions.
 function _plug_update {
   emulate -L zsh
@@ -112,7 +138,9 @@ function _plug_update {
   local d
   for d in $ZPLUGINDIR/*/.git(/N); do
     echo "Updating ${d:h:t}..."
-    command git -C "${d:h}" pull -q --ff-only --recurse-submodules --autostash \
+    { command git -C "${d:h}" fetch -q origin \
+        && command git -C "${d:h}" reset -q --keep origin/HEAD \
+        && command git -C "${d:h}" submodule -q update --init --recursive; } \
       || echo >&2 "  update failed for ${d:h:t}"
   done
   _plug_write_lock
